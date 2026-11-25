@@ -127,7 +127,8 @@
       transform: scale(1.2);
     }
     .dict-btn,
-    .yt-btn {
+    .yt-btn,
+    .tv-btn {
       display: none;
       margin-top: 0.25em;
       padding: 0.15em 0.35em;
@@ -143,8 +144,12 @@
     .yt-btn {
       background: #c4302b;
     }
+    .tv-btn {
+      background: #2f6fed;
+    }
     .dict-btn.show,
-    .yt-btn.show {
+    .yt-btn.show,
+    .tv-btn.show {
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -158,8 +163,13 @@
       transform: scale(0.95);
       background: #a3221e;
     }
+    .tv-btn:active {
+      transform: scale(0.95);
+      background: #1f54c0;
+    }
     .dict-btn svg,
-    .yt-btn svg {
+    .yt-btn svg,
+    .tv-btn svg {
       width: 1.05em;
       height: 1.05em;
       fill: currentColor;
@@ -1414,7 +1424,10 @@
     const dictImageCache = new Map(); // char -> true | false | pending Promise
     const YT_SHEET_ID = "18yl3VhCmGH1bOVsCQF7cCRFAbyi8VkTaQH9vhJ3g9Rw";
     const YT_SHEET_GID = "333758942";
+    /** F 欄：YouTube 字源影片（不可與 H 混用） */
     let youtubeByChar = new Map(); // 字 -> YouTube URL
+    /** H 欄：直連影片（如 keydex .mp4；不可與 F 混用） */
+    let tvVideoByChar = new Map(); // 字 -> 直連影片 URL
 
     function dictImagePath(char) {
       return `Character/${encodeURIComponent(char)}.png`;
@@ -1491,34 +1504,86 @@
       return /^https?:\/\/(www\.)?(youtu\.be\/|youtube\.com\/)/i.test(url || "");
     }
 
-    function applyYoutubeRows(rows) {
-      const primary = new Map();
-      const related = new Map();
+    function isHttpUrl(url) {
+      return /^https?:\/\//i.test(url || "");
+    }
+
+    /** 從純文字／HYPERLINK 公式／HTML href 取出第一個 http(s) 網址 */
+    function extractHttpUrl(raw) {
+      const s = String(raw || "").trim();
+      if (!s) return "";
+      if (isHttpUrl(s)) return s;
+      let m = s.match(/=\s*HYPERLINK\s*\(\s*"([^"]+)"/i) || s.match(/=\s*HYPERLINK\s*\(\s*'([^']+)'/i);
+      if (m && isHttpUrl(m[1])) return m[1].trim();
+      m = s.match(/\bhref\s*=\s*"([^"]+)"/i) || s.match(/\bhref\s*=\s*'([^']+)'/i);
+      if (m) {
+        const u = m[1]
+          .replace(/&amp;/g, "&")
+          .replace(/&quot;/g, '"')
+          .replace(/&#39;/g, "'")
+          .trim();
+        if (isHttpUrl(u)) return u;
+      }
+      m = s.match(/(https?:\/\/[^\s"'<>]+)/i);
+      return m ? m[1].replace(/[),.;]+$/g, "") : "";
+    }
+
+    function gvizCellToRawString(cell) {
+      if (!cell) return "";
+      const f = cell.f != null ? String(cell.f) : "";
+      const v = cell.v == null ? "" : String(cell.v);
+      // 優先保留可抽出網址的字串（超連結標題常把網址藏在 f 的 href）
+      if (extractHttpUrl(f)) return f;
+      if (extractHttpUrl(v)) return v;
+      if (f.trim()) return f;
+      return v;
+    }
+
+    /**
+     * A–E = 字；F = 僅 YouTube；H = 僅直連影片（電視圖示）。
+     * 兩者不可互用、不可掃整列亂抓。
+     */
+    function applyVideoLinkRows(rows) {
+      const ytPrimary = new Map();
+      const ytRelated = new Map();
+      const tvPrimary = new Map();
+      const tvRelated = new Map();
+
       for (const row of rows) {
         if (!row || !row.length) continue;
-        let url = "";
-        for (let i = 0; i < row.length; i++) {
-          const v = String(row[i] || "").trim();
-          if (isYoutubeUrl(v)) {
-            url = v;
-            break;
-          }
-        }
-        if (!url) url = String(row[5] || "").trim();
-        if (!isYoutubeUrl(url)) continue;
+        const fUrl = extractHttpUrl(row[5]);
+        const hUrl = extractHttpUrl(row[7]);
+        const ytUrl = isYoutubeUrl(fUrl) ? fUrl : "";
+        // H 不可拿 YouTube；只收非 YouTube 的 http(s)（例如 keydex mp4）
+        const tvUrl = isHttpUrl(hUrl) && !isYoutubeUrl(hUrl) ? hUrl : "";
 
         for (let col = 0; col < 5; col++) {
           const cell = String(row[col] || "").trim();
-          if (!cell || isYoutubeUrl(cell)) continue;
+          if (!cell || isHttpUrl(cell)) continue;
           for (const ch of cell) {
             if (!/[\u4E00-\u9FFF]/.test(ch)) continue;
-            if (col === 0) primary.set(ch, url);
-            else if (!related.has(ch)) related.set(ch, url);
+            if (ytUrl) {
+              if (col === 0) ytPrimary.set(ch, ytUrl);
+              else if (!ytRelated.has(ch)) ytRelated.set(ch, ytUrl);
+            }
+            if (tvUrl) {
+              if (col === 0) tvPrimary.set(ch, tvUrl);
+              else if (!tvRelated.has(ch)) tvRelated.set(ch, tvUrl);
+            }
           }
         }
       }
-      youtubeByChar = new Map([...related, ...primary]);
-      console.log(`✅ YouTube 字源影片對照已載入：${youtubeByChar.size} 字`);
+
+      youtubeByChar = new Map([...ytRelated, ...ytPrimary]);
+      tvVideoByChar = new Map([...tvRelated, ...tvPrimary]);
+      console.log(
+        `✅ 影片對照已載入：YouTube(F)=${youtubeByChar.size} 字｜直連影片(H)=${tvVideoByChar.size} 字`
+      );
+      if (!youtubeByChar.size) {
+        console.warn(
+          "F 欄目前沒有可用的 YouTube 網址（若曾把連結轉成中文標題，請用試算表「檔案→版本紀錄」還原 F 欄）。"
+        );
+      }
     }
 
     function fetchYoutubeViaGvizJsonp() {
@@ -1547,10 +1612,8 @@
             const rows = (table.rows || []).map((row) => {
               const cells = row.c || [];
               const out = [];
-              for (let i = 0; i < Math.max(cols.length, 6); i++) {
-                const cell = cells[i];
-                if (!cell) { out.push(""); continue; }
-                out.push(cell.f != null && String(cell.f) !== "" ? String(cell.f) : (cell.v == null ? "" : String(cell.v)));
+              for (let i = 0; i < Math.max(cols.length, 8); i++) {
+                out.push(gvizCellToRawString(cells[i]));
               }
               return out;
             });
@@ -1596,22 +1659,28 @@
     function loadYoutubeMap() {
       return fetchYoutubeViaGvizJsonp()
         .then((rows) => {
-          applyYoutubeRows(rows);
+          applyVideoLinkRows(rows);
           if (sentences.length) renderSentence();
         })
         .catch(() =>
           fetchYoutubeCsvText().then((csv) => {
-            applyYoutubeRows(parseSimpleCsv(csv));
+            applyVideoLinkRows(parseSimpleCsv(csv));
             if (sentences.length) renderSentence();
           })
         )
         .catch((err) => {
-          console.warn("YouTube 對照表載入失敗", err);
+          console.warn("影片對照表載入失敗", err);
         });
     }
 
     function openYoutubeForChar(char) {
       const url = youtubeByChar.get(char);
+      if (!url) return;
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
+
+    function openTvVideoForChar(char) {
+      const url = tvVideoByChar.get(char);
       if (!url) return;
       window.open(url, "_blank", "noopener,noreferrer");
     }
@@ -1658,7 +1727,7 @@
 
       unit.appendChild(span);
 
-      // 字典／YouTube 按鈕維持原尺寸（用 rem，不受字按鈕放大影響）
+      // 字典／YouTube(F)／電視直連影片(H) 按鈕維持原尺寸（用 rem，不受字按鈕放大影響）
       if (/[\u4E00-\u9FFF]/.test(char)) {
         const dictBtn = document.createElement("button");
         dictBtn.type = "button";
@@ -1681,7 +1750,7 @@
           const ytBtn = document.createElement("button");
           ytBtn.type = "button";
           ytBtn.className = "yt-btn show";
-          ytBtn.title = "字源影片（YouTube）";
+          ytBtn.title = "字源影片（YouTube／F欄）";
           ytBtn.setAttribute("aria-label", `${char} YouTube 字源影片`);
           ytBtn.innerHTML =
             '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.5 12 3.5 12 3.5s-7.5 0-9.4.6A3 3 0 0 0 .5 6.2 31.5 31.5 0 0 0 0 12a31.5 31.5 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.6 9.4.6 9.4.6s7.5 0 9.4-.6a3 3 0 0 0 2.1-2.1A31.5 31.5 0 0 0 24 12a31.5 31.5 0 0 0-.5-5.8zM9.75 15.5v-7l6.5 3.5-6.5 3.5z"/></svg>';
@@ -1690,6 +1759,22 @@
             openYoutubeForChar(char);
           };
           unit.appendChild(ytBtn);
+        }
+
+        const tvUrl = tvVideoByChar.get(char);
+        if (tvUrl) {
+          const tvBtn = document.createElement("button");
+          tvBtn.type = "button";
+          tvBtn.className = "tv-btn show";
+          tvBtn.title = "字源動畫（直連影片／H欄）";
+          tvBtn.setAttribute("aria-label", `${char} 直連影片`);
+          tvBtn.innerHTML =
+            '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zm0 2v8h16V8H4zm4 12h8v1H8v-1zm8.5-16l1.5 2H6l1.5-2h5z"/></svg>';
+          tvBtn.onclick = (e) => {
+            e.stopPropagation();
+            openTvVideoForChar(char);
+          };
+          unit.appendChild(tvBtn);
         }
       }
 
