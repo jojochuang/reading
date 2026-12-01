@@ -132,15 +132,17 @@
       border: 2px dashed #94a3b8;
       overflow: hidden;
     }
+    /* 格位序號改由牌面紅色大數字顯示；此處僅留淡色提示在空格 */
     .slot::before {
       content: attr(data-n);
       position: absolute;
-      left: 8px;
-      top: 6px;
-      z-index: 1;
-      font-size: 0.85rem;
-      font-weight: 800;
-      color: rgba(15, 23, 42, 0.35);
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 0;
+      font-size: clamp(2.2rem, 8vw, 3.2rem);
+      font-weight: 900;
+      color: rgba(148, 163, 184, 0.45);
       pointer-events: none;
     }
     .tile {
@@ -155,6 +157,35 @@
       cursor: grab;
       transition: box-shadow 0.15s ease, transform 0.15s ease;
       will-change: transform, left, top;
+    }
+    /* 遮蔽圖檔左上角印好的正確序號 */
+    .tile-mask {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 28%;
+      min-width: 2.4rem;
+      height: 22%;
+      min-height: 2.1rem;
+      background: #fff;
+      border-bottom-right-radius: 10px;
+      z-index: 2;
+      pointer-events: none;
+      box-shadow: 2px 2px 0 rgba(255,255,255,0.9);
+    }
+    /* 改顯示目前格位 1–8（大紅字），不是圖上的正確答案序號 */
+    .tile-pos {
+      position: absolute;
+      left: 0.12em;
+      top: 0;
+      z-index: 3;
+      font-size: clamp(1.75rem, 7vw, 2.75rem);
+      font-weight: 900;
+      line-height: 1;
+      color: #e11d48;
+      text-shadow: 0 1px 0 #fff, 1px 1px 0 rgba(255,255,255,0.9);
+      pointer-events: none;
+      font-variant-numeric: tabular-nums;
     }
     .tile:active { cursor: grabbing; }
     .tile.dragging {
@@ -224,7 +255,7 @@
       <button type="button" id="btnPeek" disabled>偷看正確順序</button>
     </div>
 
-    <p class="hint">先看牌被「疊杯式」反覆換位，再用手指把圖拖到正確順序（左到右、上到下：1→8）。</p>
+    <p class="hint">先看牌被「疊杯式」反覆換位，再用手指把圖拖到正確順序（左到右、上到下：1→8）。圖左上角原本的答案數字會被遮住；紅色大數字是目前格位編號。</p>
     <p class="status info" id="status">載入故事中…</p>
 
     <div class="board" id="board">
@@ -385,6 +416,8 @@
         tile.style.left = r.left + "px";
         tile.style.top = r.top + "px";
         tile.dataset.slot = String(slotIndex);
+        const pos = tile.querySelector(".tile-pos");
+        if (pos) pos.textContent = String(slotIndex + 1);
         if (animate) {
           window.setTimeout(() => tile.classList.remove("shuffling"), 220);
         }
@@ -405,10 +438,18 @@
           tile.className = "tile";
           tile.dataset.correct = String(correctIdx);
           const img = document.createElement("img");
-          img.alt = "圖 " + (correctIdx + 1);
+          img.alt = "故事圖片";
           img.draggable = false;
           img.src = src;
+          const mask = document.createElement("div");
+          mask.className = "tile-mask";
+          mask.setAttribute("aria-hidden", "true");
+          const pos = document.createElement("div");
+          pos.className = "tile-pos";
+          pos.textContent = "";
           tile.appendChild(img);
+          tile.appendChild(mask);
+          tile.appendChild(pos);
           board.appendChild(tile);
           bindTilePointer(tile);
           return tile;
@@ -581,6 +622,8 @@
             if (currentPos >= 0) {
               moveOrderItem(currentPos, over);
               drag.lastSlot = over;
+              const posEl = tile.querySelector(".tile-pos");
+              if (posEl) posEl.textContent = String(over + 1);
               layoutAll(true);
             }
           }
