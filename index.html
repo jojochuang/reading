@@ -269,9 +269,22 @@
       display: flex;
       flex-wrap: wrap;
       gap: 0.5rem;
-      justify-content: center;
+      justify-content: space-between;
       align-items: center;
       margin: 1rem 0.75rem 0;
+    }
+    .top-bar-left {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      align-items: center;
+      justify-content: center;
+      flex: 1 1 auto;
+    }
+    .top-bar-right {
+      display: flex;
+      align-items: center;
+      margin-left: auto;
     }
     .top-bar select {
       margin-top: 0;
@@ -283,6 +296,23 @@
       padding: 0.55rem 1rem;
       background-color: #5b8def;
     }
+    .top-bar a.btn-story {
+      display: inline-flex;
+      align-items: center;
+      text-decoration: none;
+      color: #fff;
+      font-size: 1.05rem;
+      margin: 0;
+      padding: 0.55rem 1rem;
+      background-color: #0f9f6e;
+      border-radius: 8px;
+      border: none;
+      box-shadow: 1px 1px 4px rgba(0,0,0,0.2);
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .top-bar a.btn-story:hover { filter: brightness(1.05); }
+    .top-bar a.btn-story:active { transform: scale(0.97); }
     .custom-sheet-panel {
       max-width: 720px;
       margin: 1rem auto;
@@ -425,6 +455,9 @@
     body.night-mode .btn-custom {
       background-color: #3949ab;
     }
+    body.night-mode .top-bar a.btn-story {
+      background-color: #0b7a55;
+    }
     body.night-mode .source-tag {
       background: #1a1a2e;
       color: #90caf9;
@@ -476,10 +509,15 @@
 </head>
 <body class="night-mode">
   <div class="top-bar">
-    <select id="sheet-select" onchange="onPresetSheetChange()"></select>
-    <select id="lesson-select" onchange="changeLesson()"></select>
-    <button type="button" class="btn-custom" id="btnCustomSheet">自製課文內容試算表</button>
-    <button type="button" class="night-toggle" id="nightToggle" title="夜覽／日間（黑底減少藍光）">日間</button>
+    <div class="top-bar-left">
+      <select id="sheet-select" onchange="onPresetSheetChange()"></select>
+      <select id="lesson-select" onchange="changeLesson()"></select>
+      <button type="button" class="btn-custom" id="btnCustomSheet">自製課文內容試算表</button>
+      <button type="button" class="night-toggle" id="nightToggle" title="夜覽／日間（黑底減少藍光）">日間</button>
+    </div>
+    <div class="top-bar-right">
+      <a class="btn-story" href="./picture-order.html" target="_blank" rel="noopener noreferrer" title="另開分頁：課本故事圖畫順序遊戲">課本故事</a>
+    </div>
   </div>
   <div class="source-tag" id="sourceTag" hidden></div>
 

@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>圖畫順序遊戲｜排回正確順序</title>
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --card: #fff;
+      --ink: #1f2937;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --accent-2: #16a34a;
+      --danger: #dc2626;
+      --slot: #e2e8f0;
+      --shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      font-family: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      background:
+        radial-gradient(1200px 500px at 10% -10%, #dbeafe 0%, transparent 55%),
+        radial-gradient(900px 400px at 100% 0%, #fce7f3 0%, transparent 50%),
+        var(--bg);
+      color: var(--ink);
+      touch-action: manipulation;
+    }
+    body { padding: 12px 12px 28px; }
+    .wrap {
+      max-width: 980px;
+      margin: 0 auto;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    h1 {
+      margin: 0;
+      font-size: clamp(1.15rem, 3.5vw, 1.55rem);
+      letter-spacing: 0.02em;
+    }
+    .nav-links { display: flex; gap: 8px; flex-wrap: wrap; }
+    .nav-links a {
+      text-decoration: none;
+      color: var(--accent);
+      font-size: 0.92rem;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 999px;
+      padding: 6px 12px;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      background: var(--card);
+      border-radius: 16px;
+      padding: 10px 12px;
+      box-shadow: var(--shadow);
+      margin-bottom: 14px;
+    }
+    .toolbar label { font-size: 0.92rem; color: var(--muted); }
+    select, button {
+      font: inherit;
+      border-radius: 999px;
+      border: 1px solid #cbd5e1;
+      padding: 8px 14px;
+      background: #fff;
+      color: var(--ink);
+      cursor: pointer;
+    }
+    select { min-width: 9em; }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 700;
+    }
+    button.good {
+      background: var(--accent-2);
+      border-color: var(--accent-2);
+      color: #fff;
+      font-weight: 700;
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .hint {
+      margin: 0 0 12px;
+      color: var(--muted);
+      font-size: 0.95rem;
+      line-height: 1.45;
+    }
+    .status {
+      min-height: 1.4em;
+      margin: 0 0 10px;
+      font-weight: 700;
+      font-size: 1.05rem;
+    }
+    .status.ok { color: var(--accent-2); }
+    .status.bad { color: var(--danger); }
+    .status.info { color: var(--accent); }
+
+    .board {
+      position: relative;
+      background: var(--card);
+      border-radius: 20px;
+      box-shadow: var(--shadow);
+      padding: 14px 12px 18px;
+      user-select: none;
+    }
+    .slots {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 720px) {
+      .slots { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    }
+    .slot {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      border-radius: 14px;
+      background: var(--slot);
+      border: 2px dashed #94a3b8;
+      overflow: hidden;
+    }
+    .slot::before {
+      content: attr(data-n);
+      position: absolute;
+      left: 8px;
+      top: 6px;
+      z-index: 1;
+      font-size: 0.85rem;
+      font-weight: 800;
+      color: rgba(15, 23, 42, 0.35);
+      pointer-events: none;
+    }
+    .tile {
+      position: absolute;
+      inset: 0;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #fff;
+      border: 2px solid #334155;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+      touch-action: none;
+      cursor: grab;
+      transition: box-shadow 0.15s ease, transform 0.15s ease;
+      will-change: transform, left, top;
+    }
+    .tile:active { cursor: grabbing; }
+    .tile.dragging {
+      z-index: 50;
+      box-shadow: 0 16px 36px rgba(0,0,0,0.28);
+      transform: scale(1.04);
+      border-color: var(--accent);
+      transition: none;
+    }
+    .tile.shuffling {
+      pointer-events: none;
+      transition: left 0.18s cubic-bezier(0.22, 1, 0.36, 1), top 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .tile img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      pointer-events: none;
+    }
+    .tile.correct {
+      border-color: var(--accent-2);
+      box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.25);
+    }
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(15, 23, 42, 0.28);
+      border-radius: 20px;
+      z-index: 40;
+      color: #fff;
+      font-size: 1.35rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-shadow: 0 2px 8px rgba(0,0,0,0.35);
+    }
+    .overlay.show { display: flex; }
+    .foot {
+      margin-top: 12px;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+    .loading {
+      padding: 28px;
+      text-align: center;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>圖畫順序遊戲</h1>
+      <div class="nav-links">
+        <a href="./index.html" target="_blank" rel="noopener noreferrer">閱讀主頁</a>
+      </div>
+    </header>
+
+    <div class="toolbar">
+      <label for="storySelect">故事</label>
+      <select id="storySelect" disabled></select>
+      <button type="button" class="primary" id="btnShuffle" disabled>再洗一次</button>
+      <button type="button" class="good" id="btnCheck" disabled>檢查答案</button>
+      <button type="button" id="btnPeek" disabled>偷看正確順序</button>
+    </div>
+
+    <p class="hint">先看牌被「疊杯式」反覆換位，再用手指把圖拖到正確順序（左到右、上到下：1→8）。</p>
+    <p class="status info" id="status">載入故事中…</p>
+
+    <div class="board" id="board">
+      <div class="loading" id="loading">正在讀取試算表圖片…</div>
+      <div class="slots" id="slots" hidden></div>
+      <div class="overlay" id="overlay">換位中…</div>
+    </div>
+    <p class="foot">資料來源：試算表第 1 列＝故事名，第 2～9 列＝圖片網址（每一欄一個故事）。</p>
+  </div>
+
+  <script>
+    (function () {
+      const SHEET_ID = "1WJHmIZfRASJMzltTOHJUWtx_RgLcLvh6xlz2K0XFEaI";
+      const SHEET_GID = "0";
+      const SLOT_COUNT = 8;
+
+      const storySelect = document.getElementById("storySelect");
+      const btnShuffle = document.getElementById("btnShuffle");
+      const btnCheck = document.getElementById("btnCheck");
+      const btnPeek = document.getElementById("btnPeek");
+      const statusEl = document.getElementById("status");
+      const board = document.getElementById("board");
+      const slotsEl = document.getElementById("slots");
+      const loadingEl = document.getElementById("loading");
+      const overlay = document.getElementById("overlay");
+
+      /** @type {{ title: string, images: string[] }[]} */
+      let stories = [];
+      let storyIndex = 0;
+      /** current order as indices into correct sequence 0..n-1 */
+      let order = [];
+      /** @type {HTMLElement[]} */
+      let tiles = [];
+      let busy = false;
+      let peeking = false;
+
+      let drag = null; // { tile, pointerId, offsetX, offsetY, fromSlot, lastSlot }
+
+      function setStatus(text, kind) {
+        statusEl.textContent = text || "";
+        statusEl.className = "status" + (kind ? " " + kind : "");
+      }
+
+      function parseCsv(text) {
+        const rows = [];
+        let row = [];
+        let cell = "";
+        let inQ = false;
+        const src = String(text || "").replace(/^\uFEFF/, "");
+        for (let i = 0; i < src.length; i++) {
+          const ch = src[i];
+          const next = src[i + 1];
+          if (inQ) {
+            if (ch === '"' && next === '"') { cell += '"'; i++; }
+            else if (ch === '"') inQ = false;
+            else cell += ch;
+          } else if (ch === '"') inQ = true;
+          else if (ch === ",") { row.push(cell); cell = ""; }
+          else if (ch === "\n") { row.push(cell); rows.push(row); row = []; cell = ""; }
+          else if (ch !== "\r") cell += ch;
+        }
+        if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+        return rows;
+      }
+
+      function isHttp(u) {
+        return /^https?:\/\//i.test(String(u || "").trim());
+      }
+
+      function encodeUrlForImg(urlStr) {
+        const s = String(urlStr || "").trim();
+        if (!s) return s;
+        try {
+          const u = new URL(s);
+          u.pathname = u.pathname.split("/").map((seg) => {
+            if (!seg) return "";
+            try { return encodeURIComponent(decodeURIComponent(seg)); }
+            catch (_) { return encodeURIComponent(seg); }
+          }).join("/");
+          return u.href;
+        } catch (_) {
+          return s;
+        }
+      }
+
+      function rowsToStories(rows) {
+        if (!rows.length) return [];
+        const header = rows[0] || [];
+        const colCount = header.length;
+        const out = [];
+        for (let c = 0; c < colCount; c++) {
+          const title = String(header[c] || "").trim() || ("故事" + (c + 1));
+          const images = [];
+          for (let r = 1; r <= SLOT_COUNT; r++) {
+            const raw = rows[r] ? String(rows[r][c] || "").trim() : "";
+            if (isHttp(raw)) images.push(encodeUrlForImg(raw));
+          }
+          if (images.length >= 2) out.push({ title, images });
+        }
+        return out;
+      }
+
+      async function fetchSheetCsv() {
+        const exportUrl =
+          `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&gid=${SHEET_GID}`;
+        const gvizUrl =
+          `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&gid=${SHEET_GID}`;
+        const candidates = [
+          exportUrl,
+          gvizUrl,
+          "https://api.allorigins.win/raw?url=" + encodeURIComponent(gvizUrl),
+          "https://api.allorigins.win/raw?url=" + encodeURIComponent(exportUrl),
+        ];
+        let lastErr = null;
+        for (const url of candidates) {
+          try {
+            const resp = await fetch(url, { cache: "no-store" });
+            if (!resp.ok) throw new Error("HTTP " + resp.status);
+            const text = await resp.text();
+            const t = (text || "").trim();
+            if (!t || t.startsWith("<") || t.startsWith("{")) throw new Error("invalid csv");
+            return text;
+          } catch (e) {
+            lastErr = e;
+          }
+        }
+        throw lastErr || new Error("無法讀取試算表");
+      }
+
+      function buildSlots(n) {
+        slotsEl.innerHTML = "";
+        for (let i = 0; i < n; i++) {
+          const slot = document.createElement("div");
+          slot.className = "slot";
+          slot.dataset.n = String(i + 1);
+          slot.dataset.slot = String(i);
+          slotsEl.appendChild(slot);
+        }
+      }
+
+      function slotRect(i) {
+        const slot = slotsEl.children[i];
+        const br = board.getBoundingClientRect();
+        const sr = slot.getBoundingClientRect();
+        return {
+          left: sr.left - br.left,
+          top: sr.top - br.top,
+          width: sr.width,
+          height: sr.height,
+        };
+      }
+
+      function placeTileAtSlot(tile, slotIndex, animate) {
+        const r = slotRect(slotIndex);
+        tile.style.width = r.width + "px";
+        tile.style.height = r.height + "px";
+        if (animate) tile.classList.add("shuffling");
+        tile.style.left = r.left + "px";
+        tile.style.top = r.top + "px";
+        tile.dataset.slot = String(slotIndex);
+        if (animate) {
+          window.setTimeout(() => tile.classList.remove("shuffling"), 220);
+        }
+      }
+
+      function layoutAll(animate) {
+        order.forEach((correctIdx, slotIndex) => {
+          const tile = tiles[correctIdx];
+          if (!tile || tile.classList.contains("dragging")) return;
+          placeTileAtSlot(tile, slotIndex, animate);
+        });
+      }
+
+      function createTiles(images) {
+        tiles.forEach((t) => t.remove());
+        tiles = images.map((src, correctIdx) => {
+          const tile = document.createElement("div");
+          tile.className = "tile";
+          tile.dataset.correct = String(correctIdx);
+          const img = document.createElement("img");
+          img.alt = "圖 " + (correctIdx + 1);
+          img.draggable = false;
+          img.src = src;
+          tile.appendChild(img);
+          board.appendChild(tile);
+          bindTilePointer(tile);
+          return tile;
+        });
+      }
+
+      function shuffledOrder(n) {
+        const arr = Array.from({ length: n }, (_, i) => i);
+        for (let i = arr.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+        }
+        // avoid already-correct start
+        if (arr.every((v, i) => v === i) && n > 1) {
+          const t = arr[0]; arr[0] = arr[1]; arr[1] = t;
+        }
+        return arr;
+      }
+
+      function swapInOrder(a, b) {
+        if (a === b) return;
+        const t = order[a];
+        order[a] = order[b];
+        order[b] = t;
+      }
+
+      function sleep(ms) {
+        return new Promise((r) => setTimeout(r, ms));
+      }
+
+      async function cupShuffleAnimation() {
+        busy = true;
+        overlay.classList.add("show");
+        overlay.textContent = "換位中…";
+        setControls(false);
+        const n = order.length;
+        const rounds = Math.max(10, n * 3);
+        for (let i = 0; i < rounds; i++) {
+          const a = Math.floor(Math.random() * n);
+          let b = Math.floor(Math.random() * n);
+          if (b === a) b = (b + 1) % n;
+          swapInOrder(a, b);
+          layoutAll(true);
+          await sleep(160);
+        }
+        // ensure not already solved after shuffle
+        if (isSolved() && n > 1) {
+          swapInOrder(0, n - 1);
+          layoutAll(true);
+          await sleep(180);
+        }
+        overlay.classList.remove("show");
+        busy = false;
+        setControls(true);
+        setStatus("用手指把圖拖到正確順序吧！", "info");
+        clearCorrectMarks();
+      }
+
+      function isSolved() {
+        return order.every((v, i) => v === i);
+      }
+
+      function clearCorrectMarks() {
+        tiles.forEach((t) => t.classList.remove("correct"));
+      }
+
+      function markCorrectness() {
+        order.forEach((correctIdx, slotIndex) => {
+          const tile = tiles[correctIdx];
+          if (!tile) return;
+          tile.classList.toggle("correct", correctIdx === slotIndex);
+        });
+      }
+
+      function setControls(on) {
+        storySelect.disabled = !on || stories.length === 0;
+        btnShuffle.disabled = !on || stories.length === 0;
+        btnCheck.disabled = !on || stories.length === 0;
+        btnPeek.disabled = !on || stories.length === 0;
+      }
+
+      function startStory(idx, withShuffle) {
+        if (!stories[idx]) return;
+        storyIndex = idx;
+        peeking = false;
+        btnPeek.textContent = "偷看正確順序";
+        const images = stories[idx].images.slice(0, SLOT_COUNT);
+        buildSlots(images.length);
+        createTiles(images);
+        order = Array.from({ length: images.length }, (_, i) => i);
+        loadingEl.hidden = true;
+        slotsEl.hidden = false;
+        // place in correct order first so students briefly see "cups" before shuffle
+        requestAnimationFrame(() => {
+          layoutAll(false);
+          if (withShuffle) cupShuffleAnimation();
+          else {
+            setControls(true);
+            setStatus("目前是正確順序。按「再洗一次」開始遊戲。", "info");
+          }
+        });
+      }
+
+      function slotIndexFromPoint(clientX, clientY) {
+        const els = [...slotsEl.children];
+        for (let i = 0; i < els.length; i++) {
+          const r = els[i].getBoundingClientRect();
+          if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) {
+            return i;
+          }
+        }
+        // nearest center
+        let best = 0;
+        let bestD = Infinity;
+        for (let i = 0; i < els.length; i++) {
+          const r = els[i].getBoundingClientRect();
+          const cx = (r.left + r.right) / 2;
+          const cy = (r.top + r.bottom) / 2;
+          const d = (cx - clientX) ** 2 + (cy - clientY) ** 2;
+          if (d < bestD) { bestD = d; best = i; }
+        }
+        return best;
+      }
+
+      function moveOrderItem(from, to) {
+        if (from === to) return;
+        const item = order.splice(from, 1)[0];
+        order.splice(to, 0, item);
+      }
+
+      function bindTilePointer(tile) {
+        tile.addEventListener("pointerdown", (e) => {
+          if (busy || peeking) return;
+          if (e.button != null && e.button !== 0) return;
+          e.preventDefault();
+          const fromSlot = parseInt(tile.dataset.slot, 10);
+          const br = board.getBoundingClientRect();
+          const tr = tile.getBoundingClientRect();
+          drag = {
+            tile,
+            pointerId: e.pointerId,
+            offsetX: e.clientX - tr.left,
+            offsetY: e.clientY - tr.top,
+            fromSlot,
+            lastSlot: fromSlot,
+          };
+          tile.classList.add("dragging");
+          tile.setPointerCapture(e.pointerId);
+          tile.style.left = (tr.left - br.left) + "px";
+          tile.style.top = (tr.top - br.top) + "px";
+          clearCorrectMarks();
+          setStatus("拖到想放的位置，鬆開手指即可。", "info");
+        });
+
+        tile.addEventListener("pointermove", (e) => {
+          if (!drag || drag.tile !== tile || drag.pointerId !== e.pointerId) return;
+          e.preventDefault();
+          const br = board.getBoundingClientRect();
+          let left = e.clientX - br.left - drag.offsetX;
+          let top = e.clientY - br.top - drag.offsetY;
+          left = Math.max(-20, Math.min(left, br.width - tile.offsetWidth + 20));
+          top = Math.max(-20, Math.min(top, br.height - tile.offsetHeight + 20));
+          tile.style.left = left + "px";
+          tile.style.top = top + "px";
+
+          const over = slotIndexFromPoint(e.clientX, e.clientY);
+          if (over !== drag.lastSlot) {
+            // live reorder preview: move this tile's order entry toward hovered slot
+            const currentPos = order.indexOf(parseInt(tile.dataset.correct, 10));
+            if (currentPos >= 0) {
+              moveOrderItem(currentPos, over);
+              drag.lastSlot = over;
+              layoutAll(true);
+            }
+          }
+        });
+
+        function endDrag(e) {
+          if (!drag || drag.tile !== tile || drag.pointerId !== e.pointerId) return;
+          e.preventDefault();
+          try { tile.releasePointerCapture(e.pointerId); } catch (_) {}
+          tile.classList.remove("dragging");
+          drag = null;
+          layoutAll(true);
+          if (isSolved()) {
+            markCorrectness();
+            setStatus("太棒了！順序全對！", "ok");
+          } else {
+            setStatus("還沒全對，繼續調整～", "info");
+          }
+        }
+        tile.addEventListener("pointerup", endDrag);
+        tile.addEventListener("pointercancel", endDrag);
+      }
+
+      btnCheck.addEventListener("click", () => {
+        if (busy) return;
+        markCorrectness();
+        if (isSolved()) setStatus("答對了！圖畫順序正確。", "ok");
+        else {
+          const wrong = order.reduce((n, v, i) => n + (v === i ? 0 : 1), 0);
+          setStatus(`還有 ${wrong} 張位置不對，再試試！`, "bad");
+        }
+      });
+
+      btnShuffle.addEventListener("click", () => {
+        if (busy) return;
+        peeking = false;
+        btnPeek.textContent = "偷看正確順序";
+        order = shuffledOrder(order.length);
+        layoutAll(true);
+        cupShuffleAnimation();
+      });
+
+      btnPeek.addEventListener("click", () => {
+        if (busy) return;
+        if (!peeking) {
+          peeking = true;
+          order = Array.from({ length: tiles.length }, (_, i) => i);
+          layoutAll(true);
+          markCorrectness();
+          btnPeek.textContent = "繼續挑戰（再洗牌）";
+          setStatus("這是正確順序（偷看）。按下方可再洗牌挑戰。", "info");
+        } else {
+          peeking = false;
+          btnPeek.textContent = "偷看正確順序";
+          order = shuffledOrder(tiles.length);
+          layoutAll(true);
+          cupShuffleAnimation();
+        }
+      });
+
+      storySelect.addEventListener("change", () => {
+        const idx = parseInt(storySelect.value, 10);
+        startStory(idx, true);
+      });
+
+      window.addEventListener("resize", () => {
+        if (!tiles.length) return;
+        layoutAll(false);
+      });
+
+      async function init() {
+        try {
+          const csv = await fetchSheetCsv();
+          stories = rowsToStories(parseCsv(csv));
+          if (!stories.length) throw new Error("試算表沒有可用故事／圖片");
+          storySelect.innerHTML = stories.map((s, i) =>
+            `<option value="${i}">${s.title}（${s.images.length} 圖）</option>`
+          ).join("");
+          storySelect.disabled = false;
+          setStatus(`已載入 ${stories.length} 個故事`, "info");
+          startStory(0, true);
+        } catch (err) {
+          console.error(err);
+          loadingEl.textContent = "載入失敗：" + (err && err.message ? err.message : err);
+          setStatus("無法讀取試算表，請確認已設為「知道連結的人可檢視」。", "bad");
+        }
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>
