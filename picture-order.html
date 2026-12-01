@@ -132,6 +132,11 @@
       border: 2px dashed #94a3b8;
       overflow: hidden;
     }
+    /* 寬圖：佔兩格寬 */
+    .slot.slot--wide {
+      grid-column: span 2;
+      aspect-ratio: 2 / 1;
+    }
     /* 格位序號改由牌面紅色大數字顯示；此處僅留淡色提示在空格 */
     .slot::before {
       content: attr(data-n);
@@ -205,6 +210,16 @@
       object-fit: cover;
       display: block;
       pointer-events: none;
+      background: #f8fafc;
+    }
+    .tile.tile--wide img {
+      object-fit: contain;
+    }
+    .tile.tile--wide .tile-mask {
+      width: 14%;
+      min-width: 2.5rem;
+      height: 34%;
+      min-height: 2rem;
     }
     .tile.correct {
       border-color: var(--accent-2);
@@ -255,7 +270,7 @@
       <button type="button" id="btnPeek" disabled>偷看正確順序</button>
     </div>
 
-    <p class="hint">先看牌被「疊杯式」反覆換位，再用手指把圖拖到正確順序（左到右、上到下：1→8）。圖左上角原本的答案數字會被遮住；紅色大數字是目前格位編號。</p>
+    <p class="hint">先看牌被「疊杯式」反覆換位，再用手指把圖拖到正確順序（編號由小到大）。圖左上角原本的答案數字會被遮住；紅色大數字是目前格位編號。較寬的圖會自動用兩格寬度顯示。</p>
     <p class="status info" id="status">載入故事中…</p>
 
     <div class="board" id="board">
@@ -271,6 +286,8 @@
       const SHEET_ID = "1WJHmIZfRASJMzltTOHJUWtx_RgLcLvh6xlz2K0XFEaI";
       const SHEET_GID = "0";
       const SLOT_COUNT = 8;
+      /** 寬高比達此值（約橫幅圖）→ 佔兩格寬 */
+      const WIDE_RATIO = 1.75;
 
       const storySelect = document.getElementById("storySelect");
       const btnShuffle = document.getElementById("btnShuffle");
@@ -385,6 +402,20 @@
         throw lastErr || new Error("無法讀取試算表");
       }
 
+      function loadImageMeta(src) {
+        return new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            const w = img.naturalWidth || 1;
+            const h = img.naturalHeight || 1;
+            const ratio = w / Math.max(1, h);
+            resolve({ src, wide: ratio >= WIDE_RATIO, ratio });
+          };
+          img.onerror = () => resolve({ src, wide: false, ratio: 1 });
+          img.src = src;
+        });
+      }
+
       function buildSlots(n) {
         slotsEl.innerHTML = "";
         for (let i = 0; i < n; i++) {
@@ -394,6 +425,17 @@
           slot.dataset.slot = String(i);
           slotsEl.appendChild(slot);
         }
+      }
+
+      /** 格位寬窄跟著「目前在該格的圖」走（寬圖永遠佔兩格） */
+      function syncSlotSizes() {
+        order.forEach((correctIdx, slotIndex) => {
+          const slot = slotsEl.children[slotIndex];
+          const tile = tiles[correctIdx];
+          if (!slot) return;
+          const wide = !!(tile && tile.classList.contains("tile--wide"));
+          slot.classList.toggle("slot--wide", wide);
+        });
       }
 
       function slotRect(i) {
@@ -424,6 +466,7 @@
       }
 
       function layoutAll(animate) {
+        syncSlotSizes();
         order.forEach((correctIdx, slotIndex) => {
           const tile = tiles[correctIdx];
           if (!tile || tile.classList.contains("dragging")) return;
@@ -431,12 +474,14 @@
         });
       }
 
-      function createTiles(images) {
+      function createTiles(images, metas) {
         tiles.forEach((t) => t.remove());
         tiles = images.map((src, correctIdx) => {
+          const meta = (metas && metas[correctIdx]) || { wide: false };
           const tile = document.createElement("div");
-          tile.className = "tile";
+          tile.className = "tile" + (meta.wide ? " tile--wide" : "");
           tile.dataset.correct = String(correctIdx);
+          tile.dataset.wide = meta.wide ? "1" : "0";
           const img = document.createElement("img");
           img.alt = "故事圖片";
           img.draggable = false;
@@ -531,24 +576,40 @@
         btnPeek.disabled = !on || stories.length === 0;
       }
 
-      function startStory(idx, withShuffle) {
+      async function startStory(idx, withShuffle) {
         if (!stories[idx]) return;
         storyIndex = idx;
         peeking = false;
+        busy = true;
+        setControls(false);
         btnPeek.textContent = "偷看正確順序";
         const images = stories[idx].images.slice(0, SLOT_COUNT);
+        setStatus("載入圖片尺寸中…", "info");
+        loadingEl.hidden = false;
+        loadingEl.textContent = "辨識寬圖／一般圖…";
+        slotsEl.hidden = true;
+        const metas = await Promise.all(images.map(loadImageMeta));
         buildSlots(images.length);
-        createTiles(images);
+        createTiles(images, metas);
         order = Array.from({ length: images.length }, (_, i) => i);
+        // 先依正確順序標寬格
+        syncSlotSizes();
         loadingEl.hidden = true;
         slotsEl.hidden = false;
+        const wideCount = metas.filter((m) => m.wide).length;
         // place in correct order first so students briefly see "cups" before shuffle
         requestAnimationFrame(() => {
           layoutAll(false);
+          busy = false;
           if (withShuffle) cupShuffleAnimation();
           else {
             setControls(true);
-            setStatus("目前是正確順序。按「再洗一次」開始遊戲。", "info");
+            setStatus(
+              wideCount
+                ? `目前是正確順序（含 ${wideCount} 張寬圖占兩格）。按「再洗一次」開始遊戲。`
+                : "目前是正確順序。按「再洗一次」開始遊戲。",
+              "info"
+            );
           }
         });
       }
