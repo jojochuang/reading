@@ -583,7 +583,7 @@
     <h2>自製課文內容試算表</h2>
     <ol>
       <li>開啟
-        <a href="https://docs.google.com/spreadsheets/d/13w2nNN8W5Xy7kcS_sLyhT0V4FLxbAF9A9q0idiGgnM0/edit" target="_blank" rel="noopener noreferrer">國語一上試算表範本</a>，
+        <a href="https://docs.google.com/spreadsheets/d/1MxROi0vIZ2Dk1doq3jJWlP28_t2R7j7q8N4h1YCs8Qc/edit?gid=1085808977" target="_blank" rel="noopener noreferrer">美洲一冊試算表（列制 BCD 範本）</a>，
         使用「檔案 → 建立副本」複製到自己的雲端硬碟。
       </li>
       <li>依下方格式編輯自己的課名與內容。</li>
@@ -592,17 +592,19 @@
       <li>把產生的連結分享給學生，或按「開啟」直接上課。</li>
     </ol>
     <div class="custom-sheet-format">
-      <strong>試算表格式</strong><br>
-      • 第 1 列：每一欄一個課名（例如 <code>第一課</code>、<code>第二課</code>）<br>
-      • 第 2 列起：該課的內容，一格一則（可以是詞／字串，也可以是完整句子）<br>
-      • 可依需要新增欄位（新課）或列（更多詞句）
+      <strong>試算表格式（列制 BCD，與美洲／FB／TK 相同）</strong><br>
+      • <strong>每一列＝一課</strong><br>
+      • <strong>A</strong>＝課名<br>
+      • <strong>B</strong>＝第一句<br>
+      • <strong>C</strong> 與 <strong>D</strong> 接成第二句（中間不加空白）<br>
+      • 可依需要往下新增列（新課）
     </div>
     <div class="custom-sheet-row">
       <label for="customSheetUrlInput">貼上你的試算表網址</label>
       <textarea id="customSheetUrlInput" placeholder="https://docs.google.com/spreadsheets/d/…" autocomplete="off" spellcheck="false"></textarea>
     </div>
     <div class="custom-sheet-row">
-      <label for="customSheetLesson">預設開啟第幾課（依欄位順序，從 1 起算）</label>
+      <label for="customSheetLesson">預設開啟第幾課（依列順序，從 1 起算）</label>
       <input type="number" id="customSheetLesson" min="1" value="1" />
     </div>
     <p class="custom-sheet-hint">若網址中沒有 gid，會使用第一個工作表（gid=0）。</p>
@@ -710,16 +712,19 @@
     try {
       hiddenSheetsUnlocked = localStorage.getItem(LS_HIDDEN_SHEETS_UNLOCK) === "1";
     } catch (_) {}
-    // 美洲一～五：一列一課。B＝第一句，C+D＝第二句（與美洲二相同讀取／顯示）
-    const AMERICA_BCD_SHEET_KEYS = new Set([
-      "1MxROi0vIZ2Dk1doq3jJWlP28_t2R7j7q8N4h1YCs8Qc::1085808977",
-      "1MxROi0vIZ2Dk1doq3jJWlP28_t2R7j7q8N4h1YCs8Qc::1601198504",
-      "1MxROi0vIZ2Dk1doq3jJWlP28_t2R7j7q8N4h1YCs8Qc::1424562399",
-      "1MxROi0vIZ2Dk1doq3jJWlP28_t2R7j7q8N4h1YCs8Qc::1127835491",
-      "1MxROi0vIZ2Dk1doq3jJWlP28_t2R7j7q8N4h1YCs8Qc::1033469457",
+    /*
+     * 讀取格式：
+     * - 預設／以後新增：列制 BCD（A=課名，B=第一句，C+D=第二句）
+     * - 僅「國語一上」等舊表：欄位制（一欄一課）
+     */
+    const COLUMN_FORMAT_SHEET_KEYS = new Set([
+      "13w2nNN8W5Xy7kcS_sLyhT0V4FLxbAF9A9q0idiGgnM0::0", // 國語一上｜一上
     ]);
-    function isAmericaBcdSheet(sheetId, gid) {
-      return AMERICA_BCD_SHEET_KEYS.has(sheetId + "::" + normalizeGid(gid));
+    function isColumnFormatSheet(sheetId, gid) {
+      return COLUMN_FORMAT_SHEET_KEYS.has(sheetId + "::" + normalizeGid(gid));
+    }
+    function isRowBcdSheet(sheetId, gid) {
+      return !isColumnFormatSheet(sheetId, gid);
     }
     /** 課本故事遊戲僅開放美洲一冊 */
     const BOOK1_STORY_SHEET_KEY = "1MxROi0vIZ2Dk1doq3jJWlP28_t2R7j7q8N4h1YCs8Qc::1085808977";
@@ -1126,7 +1131,7 @@
       return title;
     }
 
-    /** 美洲一～五：A＝課名，B＝第一句，C 與 D 接成第二句 */
+    /** 列制 BCD：A＝課名，B＝第一句，C 與 D 接成第二句（美洲／FB／TK／新增表） */
     function applyAmericaBcdLessons(rows) {
       lessonTitles = [];
       lessonColIndexes = [];
@@ -1319,12 +1324,13 @@
       sentenceIndexContainer.textContent = "載入試算表中…";
 
       try {
-        if (isAmericaBcdSheet(sheetId, gidNorm)) {
+        // 預設列制 BCD（美洲、FB、TK、以後新增的表）；僅白名單舊表走欄位制
+        if (isRowBcdSheet(sheetId, gidNorm)) {
           sentenceIndexContainer.textContent = "載入課次…";
           const rows = await fetchLessonSheetViaGvizJsonp(sheetId, gidNorm, "select A, B, C, D");
           if (seq !== loadSeq) return;
           applyAmericaBcdLessons(rows);
-          if (!lessonTitles.length) throw new Error("empty america sheet");
+          if (!lessonTitles.length) throw new Error("empty bcd sheet");
           pendingLessonIndex = Math.min(pendingLessonIndex, Math.max(0, lessonTitles.length - 1));
           populateLessons();
           updateSourceTag();
@@ -1338,7 +1344,7 @@
           return;
         }
 
-        // 為加速首屏：先只抓 A 欄（課名＋內容），不先下載整頁
+        // 欄位制（國語一上等舊表）：先只抓 A 欄（課名＋內容），不先下載整頁
         const preferCol = pendingLessonIndex; // 假設課次序＝欄次序（0=A）
         sentenceIndexContainer.textContent = "載入 A 欄…";
         const aRows = await fetchLessonColumn(sheetId, gidNorm, 0);
