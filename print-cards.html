@@ -410,6 +410,11 @@
         addCropV(page, x, 6);
         addCropV(page, x, 206);
       });
+      // 左右邊中段改十字：直線高度／y 同中間十字，x 同四角直線
+      const edgeVx = [CROP_EDGE_X[0], CROP_EDGE_X[CROP_EDGE_X.length - 1]]; // 10, 265
+      CROP_MID_V.ys.forEach((y) => {
+        edgeVx.forEach((x) => addCropV(page, x, y));
+      });
       // 中間橫線
       CROP_MID_H.ys.forEach((y) => {
         CROP_MID_H.xs.forEach((x) => addCropH(page, x, y));
@@ -960,6 +965,11 @@
       CROP_EDGE_X.forEach((x) => {
         vLine(x, 6);
         vLine(x, 206);
+      });
+      // 左右邊中段改十字：直線高度／y 同中間十字，x 同四角直線
+      const edgeVx = [CROP_EDGE_X[0], CROP_EDGE_X[CROP_EDGE_X.length - 1]]; // 10, 265
+      CROP_MID_V.ys.forEach((y) => {
+        edgeVx.forEach((x) => vLine(x, y));
       });
       CROP_MID_H.ys.forEach((y) => {
         CROP_MID_H.xs.forEach((x) => hLine(x, y));
