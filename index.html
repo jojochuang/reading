@@ -740,6 +740,22 @@
     function isBookOneSheet(sheetId, gid) {
       return sheetKey(sheetId, gid) === BOOK1_STORY_SHEET_KEY;
     }
+    /** FB 試算表專用字圖：fb/字fb.jpeg（其他表仍用 字1.JPEG） */
+    const FB_SHEET_KEY = "18VNo2yeCM9x_IVds85WkIV2ueyKc-IAj60UNvOglGxM::1570553673";
+    function isFbSheet(sheetId, gid) {
+      return sheetKey(sheetId, gid) === FB_SHEET_KEY;
+    }
+    function charPictureCandidates(char) {
+      if (!char) return [];
+      if (isFbSheet(currentSheetId, currentGid)) {
+        return [`fb/${char}fb.jpeg`, `fb/${char}fb.JPEG`];
+      }
+      return [`${char}1.JPEG`, `${char}1.jpeg`];
+    }
+    function charPicturePath(char) {
+      const list = charPictureCandidates(char);
+      return list[0] || "";
+    }
     function updateStoryGameLinkVisibility() {
       const btn = document.getElementById("btnStoryGame");
       if (!btn) return;
@@ -1899,19 +1915,22 @@
         span.classList.add("no-stroke");
         span.textContent = char;
       }
-      const imgPath = `${char}1.JPEG`;
-      const img = new Image();
-      img.src = imgPath;
-      img.onload = () => {
-        span.classList.add("has-img");
-        const preview = document.createElement("img");
-        preview.src = imgPath;
-        preview.className = "preview";
-        span.appendChild(preview);
+      const imgCandidates = charPictureCandidates(char);
+      const tryPreview = (i) => {
+        if (i >= imgCandidates.length) return; // 即使沒有圖也允許點擊，進入筆順圖
+        const imgPath = imgCandidates[i];
+        const img = new Image();
+        img.onload = () => {
+          span.classList.add("has-img");
+          const preview = document.createElement("img");
+          preview.src = imgPath;
+          preview.className = "preview";
+          span.appendChild(preview);
+        };
+        img.onerror = () => tryPreview(i + 1);
+        img.src = imgPath;
       };
-      img.onerror = () => {
-        // 即使沒有 JPEG 也允許點擊，進入筆順圖
-      };
+      tryPreview(0);
 
       span.onclick = () => showImageSequence(char);
 
@@ -2058,11 +2077,11 @@
       sequence = [];
       for (const c of sentence) {
         if (!isHanChar(c)) continue;
-        sequence.push(`${c}1.JPEG`);
+        sequence.push(charPicturePath(c));
         const strokeUrl = strokeUrlForChar(c);
         if (strokeUrl) sequence.push(strokeUrl);
       }
-      currentIndex = sequence.indexOf(`${char}1.JPEG`);
+      currentIndex = sequence.indexOf(charPicturePath(char));
       if (currentIndex === -1) currentIndex = 0; // 如果找不到，從第一個開始
       
       // 顯示全螢幕並立即顯示當前圖片

@@ -346,6 +346,16 @@
     const params = new URLSearchParams(window.location.search || "");
     const sheetId = (params.get("sheet_id") || "").trim();
     const gid = (params.get("gid") || "0").trim() || "0";
+    /** FB 試算表專用字圖：fb/字fb.jpeg（其他表仍用 字1.JPEG） */
+    const FB_SHEET_KEY = "18VNo2yeCM9x_IVds85WkIV2ueyKc-IAj60UNvOglGxM::1570553673";
+    function normalizeGid(g) {
+      if (g === 0 || g === "0") return "0";
+      if (g == null || g === "") return "0";
+      return String(g);
+    }
+    function isFbSheet() {
+      return sheetId + "::" + normalizeGid(gid) === FB_SHEET_KEY;
+    }
 
     /** 字卡位置（mm）：左上角 — 僅文字 12 格 */
     const CARD_POS = [
@@ -660,7 +670,10 @@
 
     function charImageUrls(ch) {
       const base = getBaseChar(ch);
-      // 只有筆順／圖檔 JPEG；沒有圖時改用注音字型，不抓同名 png
+      // FB 表：fb/字fb.jpeg；其他表：字1.JPEG；沒有圖時改用注音字型
+      if (isFbSheet()) {
+        return [`fb/${base}fb.jpeg`, `fb/${base}fb.JPEG`];
+      }
       return [`${base}1.JPEG`, `${base}1.jpeg`];
     }
 
