@@ -505,6 +505,59 @@
       color: #eee;
       border-color: #555;
     }
+    .hidden-unlock {
+      position: fixed;
+      right: 12px;
+      bottom: 12px;
+      z-index: 40;
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      padding: 8px 10px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid #cbd5e1;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.12);
+      font-size: 0.85rem;
+    }
+    .hidden-unlock input {
+      width: 7.5em;
+      padding: 6px 8px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font: inherit;
+    }
+    .hidden-unlock button {
+      padding: 6px 10px;
+      border: none;
+      border-radius: 8px;
+      background: #64748b;
+      color: #fff;
+      font: inherit;
+      cursor: pointer;
+    }
+    .hidden-unlock button:active { transform: scale(0.97); }
+    .hidden-unlock .unlock-msg {
+      color: #64748b;
+      font-size: 0.78rem;
+      max-width: 8em;
+    }
+    .hidden-unlock.unlocked {
+      opacity: 0.85;
+    }
+    body.night-mode .hidden-unlock {
+      background: rgba(26, 26, 26, 0.94);
+      border-color: #444;
+      color: #ddd;
+    }
+    body.night-mode .hidden-unlock input {
+      background: #111;
+      color: #eee;
+      border-color: #555;
+    }
+    body.night-mode .hidden-unlock button {
+      background: #475569;
+    }
   </style>
 </head>
 <body class="night-mode">
@@ -518,6 +571,11 @@
     <div class="top-bar-right">
       <a class="btn-story" id="btnStoryGame" href="./picture-order.html" target="_blank" rel="noopener noreferrer" title="另開分頁：一冊課本故事圖畫順序遊戲" hidden>課本故事</a>
     </div>
+  </div>
+  <div class="hidden-unlock" id="hiddenUnlock" title="輸入密碼顯示隱藏試算表">
+    <input id="hiddenUnlockInput" type="password" inputmode="text" autocomplete="off" placeholder="密碼" aria-label="隱藏試算表密碼" />
+    <button type="button" id="hiddenUnlockBtn">解鎖</button>
+    <span class="unlock-msg" id="hiddenUnlockMsg" aria-live="polite"></span>
   </div>
   <div class="source-tag" id="sourceTag" hidden></div>
 
@@ -609,9 +667,11 @@
     const PRESET_SHEETS = [
       DEFAULT_SHEET,
       {
+        // 原 gid 213765597 → 1570553673；標籤 FB，預設隱藏，密碼解鎖後才出現在選單
         id: "18VNo2yeCM9x_IVds85WkIV2ueyKc-IAj60UNvOglGxM",
-        gid: "0",
-        title: "字圖清單｜全部",
+        gid: "1570553673",
+        title: "FB",
+        hidden: true,
       },
       {
         id: "1MxROi0vIZ2Dk1doq3jJWlP28_t2R7j7q8N4h1YCs8Qc",
@@ -644,6 +704,12 @@
         title: "字圖清單｜TK",
       },
     ];
+    const HIDDEN_SHEETS_PASSWORD = "crec";
+    const LS_HIDDEN_SHEETS_UNLOCK = "reading_hidden_sheets_unlock";
+    let hiddenSheetsUnlocked = false;
+    try {
+      hiddenSheetsUnlocked = localStorage.getItem(LS_HIDDEN_SHEETS_UNLOCK) === "1";
+    } catch (_) {}
     // 美洲一～五：一列一課。B＝第一句，C+D＝第二句（與美洲二相同讀取／顯示）
     const AMERICA_BCD_SHEET_KEYS = new Set([
       "1MxROi0vIZ2Dk1doq3jJWlP28_t2R7j7q8N4h1YCs8Qc::1085808977",
@@ -703,16 +769,19 @@
       return String(gid);
     }
 
-    function getKnownSheets() {
+    function getKnownSheets(opts) {
+      const includeHidden = !!(opts && opts.includeHidden) || hiddenSheetsUnlocked;
       // 以 id+gid 去重，同一試算表不同分頁可並存
       const seen = new Set();
       const list = [];
       const pushSheet = (s) => {
         if (!s || !s.id) return;
+        if (s.hidden && !includeHidden) return;
         const item = {
           id: s.id,
           gid: normalizeGid(s.gid),
           title: cleanDocTitle(s.title) || "自訂試算表",
+          hidden: !!s.hidden,
         };
         const key = sheetOptionValue(item);
         if (seen.has(key)) return;
@@ -723,6 +792,35 @@
       PRESET_SHEETS.forEach(pushSheet);
       readAddedSheets().forEach(pushSheet);
       return list;
+    }
+
+    function setHiddenSheetsUnlocked(on) {
+      hiddenSheetsUnlocked = !!on;
+      try {
+        localStorage.setItem(LS_HIDDEN_SHEETS_UNLOCK, hiddenSheetsUnlocked ? "1" : "0");
+      } catch (_) {}
+      const box = document.getElementById("hiddenUnlock");
+      const msg = document.getElementById("hiddenUnlockMsg");
+      if (box) box.classList.toggle("unlocked", hiddenSheetsUnlocked);
+      if (msg) msg.textContent = hiddenSheetsUnlocked ? "已解鎖" : "";
+      rebuildSheetSelect(currentSheetId || DEFAULT_SHEET.id, currentGid || DEFAULT_SHEET.gid);
+    }
+
+    function tryUnlockHiddenSheets() {
+      const input = document.getElementById("hiddenUnlockInput");
+      const msg = document.getElementById("hiddenUnlockMsg");
+      const typed = input ? String(input.value || "") : "";
+      if (typed === HIDDEN_SHEETS_PASSWORD) {
+        setHiddenSheetsUnlocked(true);
+        if (input) input.value = "";
+        if (msg) msg.textContent = "已解鎖";
+        return;
+      }
+      if (msg) msg.textContent = "密碼錯誤";
+      if (input) {
+        input.focus();
+        input.select();
+      }
     }
 
     function sheetOptionValue(sheet) {
@@ -2153,6 +2251,23 @@ function playAudio() {
     initCustomSheetPanel();
     loadYoutubeMap();
     rebuildSheetSelect(DEFAULT_SHEET.id, DEFAULT_SHEET.gid);
+    (function initHiddenUnlock() {
+      const btn = document.getElementById("hiddenUnlockBtn");
+      const input = document.getElementById("hiddenUnlockInput");
+      const box = document.getElementById("hiddenUnlock");
+      const msg = document.getElementById("hiddenUnlockMsg");
+      if (box) box.classList.toggle("unlocked", hiddenSheetsUnlocked);
+      if (msg && hiddenSheetsUnlocked) msg.textContent = "已解鎖";
+      if (btn) btn.addEventListener("click", tryUnlockHiddenSheets);
+      if (input) {
+        input.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.keyCode === 13) {
+            e.preventDefault();
+            tryUnlockHiddenSheets();
+          }
+        });
+      }
+    })();
 
     (function initNightMode() {
       const key = "reading_night";
