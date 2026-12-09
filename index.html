@@ -311,6 +311,10 @@
       white-space: nowrap;
       cursor: pointer;
     }
+    /* display:inline-flex 會蓋掉原生 [hidden]，必須強制隱藏 */
+    .top-bar a.btn-story[hidden] {
+      display: none !important;
+    }
     .top-bar a.btn-story:hover { filter: brightness(1.05); }
     .top-bar a.btn-story:active { transform: scale(0.97); }
     .custom-sheet-panel {
@@ -731,20 +735,15 @@
     function isRowBcdSheet(sheetId, gid) {
       return !isColumnFormatSheet(sheetId, gid);
     }
-    /** 課本故事遊戲僅開放美洲一冊 */
+    /** 課本故事按鈕：僅美洲一冊（固定 id+gid） */
     const BOOK1_STORY_SHEET_KEY = "1MxROi0vIZ2Dk1doq3jJWlP28_t2R7j7q8N4h1YCs8Qc::1085808977";
-    function isBookOneSheet(sheetId, gid, titleHint) {
-      if (sheetId + "::" + normalizeGid(gid) === BOOK1_STORY_SHEET_KEY) return true;
-      const title = String(titleHint || "").trim();
-      return /一冊/.test(title) && !/[二三四五六七八九十]冊/.test(title);
+    function isBookOneSheet(sheetId, gid) {
+      return sheetKey(sheetId, gid) === BOOK1_STORY_SHEET_KEY;
     }
     function updateStoryGameLinkVisibility() {
       const btn = document.getElementById("btnStoryGame");
       if (!btn) return;
-      const known = getKnownSheets().find(
-        (s) => s.id === currentSheetId && normalizeGid(s.gid) === normalizeGid(currentGid)
-      );
-      const show = isBookOneSheet(currentSheetId, currentGid, known && known.title);
+      const show = isBookOneSheet(currentSheetId, currentGid);
       btn.hidden = !show;
     }
     const ADDED_SHEETS_KEY = "reading_added_sheets_v1";
