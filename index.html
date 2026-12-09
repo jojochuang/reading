@@ -516,7 +516,7 @@
       <button type="button" class="night-toggle" id="nightToggle" title="夜覽／日間（黑底減少藍光）">日間</button>
     </div>
     <div class="top-bar-right">
-      <a class="btn-story" href="./picture-order.html" target="_blank" rel="noopener noreferrer" title="另開分頁：課本故事圖畫順序遊戲">課本故事</a>
+      <a class="btn-story" id="btnStoryGame" href="./picture-order.html" target="_blank" rel="noopener noreferrer" title="另開分頁：一冊課本故事圖畫順序遊戲" hidden>課本故事</a>
     </div>
   </div>
   <div class="source-tag" id="sourceTag" hidden></div>
@@ -655,6 +655,22 @@
     function isAmericaBcdSheet(sheetId, gid) {
       return AMERICA_BCD_SHEET_KEYS.has(sheetId + "::" + normalizeGid(gid));
     }
+    /** 課本故事遊戲僅開放美洲一冊 */
+    const BOOK1_STORY_SHEET_KEY = "1MxROi0vIZ2Dk1doq3jJWlP28_t2R7j7q8N4h1YCs8Qc::1085808977";
+    function isBookOneSheet(sheetId, gid, titleHint) {
+      if (sheetId + "::" + normalizeGid(gid) === BOOK1_STORY_SHEET_KEY) return true;
+      const title = String(titleHint || "").trim();
+      return /一冊/.test(title) && !/[二三四五六七八九十]冊/.test(title);
+    }
+    function updateStoryGameLinkVisibility() {
+      const btn = document.getElementById("btnStoryGame");
+      if (!btn) return;
+      const known = getKnownSheets().find(
+        (s) => s.id === currentSheetId && normalizeGid(s.gid) === normalizeGid(currentGid)
+      );
+      const show = isBookOneSheet(currentSheetId, currentGid, known && known.title);
+      btn.hidden = !show;
+    }
     const ADDED_SHEETS_KEY = "reading_added_sheets_v1";
     const ADD_OPTION_VALUE = "__add__";
 
@@ -754,6 +770,7 @@
       } else if (sheets.length) {
         sheetSelect.selectedIndex = 0;
       }
+      updateStoryGameLinkVisibility();
     }
 
     function cleanDocTitle(raw) {
@@ -857,9 +874,11 @@
           if (currentSheetId === sheetId && normalizeGid(currentGid) === gidNorm) {
             rebuildSheetSelect(sheetId, gidNorm);
             updateSourceTag();
+            updateStoryGameLinkVisibility();
           }
         }).catch(() => {});
       }
+      updateStoryGameLinkVisibility();
       return title;
     }
 
@@ -1198,6 +1217,7 @@
       // 先立刻切換選單顯示，避免仍停在「國語一上」
       rebuildSheetSelect(sheetId, gidNorm);
       updateSourceTag();
+      updateStoryGameLinkVisibility();
       sentenceIndexContainer.textContent = "載入試算表中…";
 
       try {
