@@ -703,9 +703,14 @@
       {
         id: "18VNo2yeCM9x_IVds85WkIV2ueyKc-IAj60UNvOglGxM",
         gid: "1693968879",
-        title: "字圖清單｜TK",
+        title: "TK",
+        hidden: true,
       },
     ];
+    /** 已停用、不可再出現在選單（含本機曾加入的舊分頁） */
+    const REMOVED_SHEET_KEYS = new Set([
+      "18VNo2yeCM9x_IVds85WkIV2ueyKc-IAj60UNvOglGxM::213765597",
+    ]);
     const HIDDEN_SHEETS_PASSWORD = "crec";
     const LS_HIDDEN_SHEETS_UNLOCK = "reading_hidden_sheets_unlock";
     let hiddenSheetsUnlocked = false;
@@ -753,10 +758,30 @@
     const fullscreenImg = document.getElementById("fullscreen-img");
     const sourceTag = document.getElementById("sourceTag");
 
+    function normalizeGid(gid) {
+      if (gid === 0 || gid === "0") return "0";
+      if (gid == null || gid === "") return "0";
+      return String(gid);
+    }
+
+    function sheetKey(sheetId, gid) {
+      return String(sheetId || "") + "::" + normalizeGid(gid);
+    }
+
+    function isRemovedSheet(sheetId, gid) {
+      return REMOVED_SHEET_KEYS.has(sheetKey(sheetId, gid));
+    }
+
     function readAddedSheets() {
       try {
         const list = JSON.parse(localStorage.getItem(ADDED_SHEETS_KEY) || "[]");
-        return Array.isArray(list) ? list.filter((s) => s && s.id) : [];
+        if (!Array.isArray(list)) return [];
+        const cleaned = list.filter(
+          (s) => s && s.id && !isRemovedSheet(s.id, s.gid)
+        );
+        // 順手清掉本機殘留的已停用分頁
+        if (cleaned.length !== list.length) writeAddedSheets(cleaned);
+        return cleaned;
       } catch (_) {
         return [];
       }
@@ -768,12 +793,6 @@
       } catch (_) {}
     }
 
-    function normalizeGid(gid) {
-      if (gid === 0 || gid === "0") return "0";
-      if (gid == null || gid === "") return "0";
-      return String(gid);
-    }
-
     function getKnownSheets(opts) {
       const includeHidden = !!(opts && opts.includeHidden) || hiddenSheetsUnlocked;
       // 以 id+gid 去重，同一試算表不同分頁可並存
@@ -781,6 +800,7 @@
       const list = [];
       const pushSheet = (s) => {
         if (!s || !s.id) return;
+        if (isRemovedSheet(s.id, s.gid)) return;
         if (s.hidden && !includeHidden) return;
         const item = {
           id: s.id,
@@ -844,8 +864,12 @@
         ? sheetOptionValue({ id: selectId, gid: normalizeGid(selectGid) })
         : "";
 
-      // 若目標不在清單中，先補一筆，避免掉回預設第一項
-      if (want && !sheets.some((s) => sheetOptionValue(s) === want)) {
+      // 若目標不在清單中，先補一筆，避免掉回預設第一項（已停用分頁除外）
+      if (
+        want &&
+        !isRemovedSheet(selectId, selectGid) &&
+        !sheets.some((s) => sheetOptionValue(s) === want)
+      ) {
         sheets.push({
           id: selectId,
           gid: normalizeGid(selectGid),
@@ -938,6 +962,7 @@
 
     async function upsertAddedSheet(sheetId, gid, titleHint) {
       const gidNorm = normalizeGid(gid);
+      if (isRemovedSheet(sheetId, gidNorm)) return "";
       const list = readAddedSheets().filter(
         (s) => !(s.id === sheetId && normalizeGid(s.gid) === gidNorm)
       );
@@ -1309,6 +1334,10 @@
 
     async function loadSheetById(sheetId, gid, lessonOneBased, titleHint) {
       const gidNorm = normalizeGid(gid);
+      if (isRemovedSheet(sheetId, gidNorm)) {
+        console.warn("已停用試算表分頁，改載入預設表", sheetId, gidNorm);
+        return loadSheetById(DEFAULT_SHEET.id, DEFAULT_SHEET.gid, 1, DEFAULT_SHEET.title);
+      }
       const seq = ++loadSeq;
       currentSheetId = sheetId;
       currentGid = gidNorm;
