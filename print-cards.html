@@ -307,6 +307,7 @@
       <strong>排版：</strong>
       <label><input type="radio" name="cardLayout" value="text" checked /> 僅文字（12 字／頁）</label>
       <label><input type="radio" name="cardLayout" value="fold" /> 字＋背面圖對折（6 字 6 圖／頁）</label>
+      <label><input type="radio" name="cardLayout" value="foldZhuyin" /> 字＋背面注音對折（6 字 6 注音／頁）</label>
     </div>
     <button type="button" class="secondary" id="btnPreview">預覽</button>
     <button type="button" id="btnPrint" disabled>下載 PDF 檔</button>
@@ -663,8 +664,16 @@
         showLesson: document.getElementById("optLesson").checked,
         showRadical: radicalColor === "red" || radicalColor === "blue",
         radicalColor,
-        layout: (layoutEl && layoutEl.value) || "text", // text | fold
+        layout: (layoutEl && layoutEl.value) || "text", // text | fold | foldZhuyin
       };
+    }
+
+    function isFoldLayout(layout) {
+      return layout === "fold" || layout === "foldZhuyin";
+    }
+
+    function isFoldZhuyinLayout(layout) {
+      return layout === "foldZhuyin";
     }
 
     function getBaseChar(ch) {
@@ -821,9 +830,13 @@
     function updatePreviewLabel(opts) {
       const el = document.getElementById("previewLabel");
       if (!el) return;
-      el.textContent = opts.layout === "fold"
-        ? "預覽（對折：第 1／3 排字，第 2／4 排顛倒圖；每頁 6 字 6 圖）"
-        : "預覽（Letter 橫式，每頁 3×4＝12 字）";
+      if (opts.layout === "foldZhuyin") {
+        el.textContent = "預覽（對折：第 1／3 排字，第 2／4 排顛倒注音；每頁 6 字 6 注音）";
+      } else if (opts.layout === "fold") {
+        el.textContent = "預覽（對折：第 1／3 排字，第 2／4 排顛倒圖；每頁 6 字 6 圖）";
+      } else {
+        el.textContent = "預覽（Letter 橫式，每頁 3×4＝12 字）";
+      }
     }
 
     async function renderPreview() {
@@ -848,13 +861,14 @@
         return;
       }
 
-      const fold = opts.layout === "fold";
+      const fold = isFoldLayout(opts.layout);
+      const foldZhuyin = isFoldZhuyinLayout(opts.layout);
       const perPage = fold ? FOLD_CHAR_POS.length : CARD_POS.length;
       const pageCount = Math.ceil(cards.length / perPage);
 
-      // 對折版預先解析圖片
+      // 字＋背面圖對折：預先解析圖片；注音對折不載圖
       const imgMap = new Map();
-      if (fold) {
+      if (fold && !foldZhuyin) {
         const uniq = [...new Set(cards.map((c) => c.char))];
         for (let i = 0; i < uniq.length; i++) {
           status.textContent = `載入背面圖… ${i + 1}/${uniq.length}`;
@@ -872,7 +886,8 @@
             const [cx, cy] = FOLD_CHAR_POS[i];
             page.appendChild(makeCardEl(card, cx, cy, opts));
             const [ix, iy] = FOLD_IMG_POS[i];
-            page.appendChild(makeImageCardEl(card, ix, iy, imgMap.get(card.char)));
+            const resolved = foldZhuyin ? null : imgMap.get(card.char);
+            page.appendChild(makeImageCardEl(card, ix, iy, resolved));
           });
         } else {
           slice.forEach((card, i) => {
@@ -884,7 +899,11 @@
       }
 
       status.classList.remove("error");
-      const layoutNote = fold ? "對折版" : "僅文字";
+      const layoutNote = foldZhuyin
+        ? "注音對折"
+        : fold
+          ? "圖對折"
+          : "僅文字";
       status.textContent = `共 ${cards.length} 字、${pageCount} 頁（${opts.script === "simp" ? "簡體" : "繁體"}・${layoutNote}）`;
       btnPrint.disabled = false;
     }
@@ -1068,7 +1087,8 @@
         const kaiFont = await pdfDoc.embedFont(fontBytesKai, { subset: true });
         const black = rgb(0, 0, 0);
 
-        const fold = opts.layout === "fold";
+        const fold = isFoldLayout(opts.layout);
+        const foldZhuyin = isFoldZhuyinLayout(opts.layout);
         const uniqueChars = [...new Set(cards.map((c) => c.char))];
 
         // 相同字只擷取一次
@@ -1079,12 +1099,24 @@
           charCache.set(ch, await captureCharImage(ch, opts.showRadical, opts.radicalColor));
         }
 
-        // 對折版：背面圖先轉 180° 再嵌入
+        // 對折版：背面（圖或注音）先轉 180° 再嵌入
         const backImgCache = new Map();
         if (fold) {
           for (let i = 0; i < uniqueChars.length; i++) {
-            status.textContent = `處理背面圖… ${i + 1}/${uniqueChars.length}`;
+            status.textContent = foldZhuyin
+              ? `處理背面注音… ${i + 1}/${uniqueChars.length}`
+              : `處理背面圖… ${i + 1}/${uniqueChars.length}`;
             const ch = uniqueChars[i];
+            if (foldZhuyin) {
+              const cap = await captureZhuyinBackImage(ch);
+              backImgCache.set(ch, {
+                bytes: dataUrlToUint8(cap.dataUrl),
+                w: cap.widthPx,
+                h: cap.heightPx,
+                kind: "jpg",
+              });
+              continue;
+            }
             const resolved = await resolveCharImage(ch);
             if (resolved) {
               const src = resolved.img;
@@ -1197,7 +1229,7 @@
         a.download =
           "字卡_" +
           (opts.script === "simp" ? "簡體" : "繁體") +
-          (fold ? "_對折" : "") +
+          (foldZhuyin ? "_注音對折" : fold ? "_圖對折" : "") +
           "_" +
           new Date().toISOString().slice(0, 10) +
           ".pdf";
