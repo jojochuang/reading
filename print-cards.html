@@ -20,6 +20,11 @@
       src: url('fonts/BpmfZihiOnly-R.ttf') format('truetype');
       font-display: block;
     }
+    @font-face {
+      font-family: 'BpmfZihiKaiStd';
+      src: url('fonts/BpmfZihiKaiStd/BpmfZihiKaiStd-Regular.ttf') format('truetype');
+      font-display: block;
+    }
 
     * { box-sizing: border-box; }
     body {
@@ -166,6 +171,36 @@
       max-height: 40mm;
       text-align: center;
     }
+    /* 背面語詞：中文＋注音（BpmfZihiKaiStd），上下顛倒便於對折 */
+    .card-vocab-inner {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2mm;
+      padding: 2mm 3mm;
+      transform: rotate(180deg);
+      box-sizing: border-box;
+    }
+    .card-vocab-term {
+      font-family: 'BpmfZihiKaiStd', 'TW-Kai-98', '標楷體', serif;
+      font-size: 26pt;
+      line-height: 1.4;
+      color: #000;
+      text-align: center;
+      max-width: 78mm;
+      word-break: keep-all;
+    }
+    .card-vocab-inner.vocab-count-1 .card-vocab-term {
+      font-size: 34pt;
+    }
+    .card-vocab-empty {
+      font-size: 11pt;
+      color: #999;
+      font-family: "PingFang TC", "Microsoft JhengHei", sans-serif;
+    }
     table.data th.col-check,
     table.data td.col-check {
       width: 2.2em;
@@ -308,6 +343,7 @@
       <label><input type="radio" name="cardLayout" value="text" checked /> 僅文字（12 字／頁）</label>
       <label><input type="radio" name="cardLayout" value="fold" /> 字＋背面圖對折（6 字 6 圖／頁）</label>
       <label><input type="radio" name="cardLayout" value="foldZhuyin" /> 字＋背面注音對折（6 字 6 注音／頁）</label>
+      <label><input type="radio" name="cardLayout" value="foldVocab" /> 字＋背面語詞對折（6 字／頁，最多 2 語詞）</label>
     </div>
     <button type="button" class="secondary" id="btnPreview">預覽</button>
     <button type="button" id="btnPrint" disabled>下載 PDF 檔</button>
@@ -664,16 +700,181 @@
         showLesson: document.getElementById("optLesson").checked,
         showRadical: radicalColor === "red" || radicalColor === "blue",
         radicalColor,
-        layout: (layoutEl && layoutEl.value) || "text", // text | fold | foldZhuyin
+        layout: (layoutEl && layoutEl.value) || "text", // text | fold | foldZhuyin | foldVocab
       };
     }
 
     function isFoldLayout(layout) {
-      return layout === "fold" || layout === "foldZhuyin";
+      return layout === "fold" || layout === "foldZhuyin" || layout === "foldVocab";
     }
 
     function isFoldZhuyinLayout(layout) {
       return layout === "foldZhuyin";
+    }
+
+    function isFoldVocabLayout(layout) {
+      return layout === "foldVocab";
+    }
+
+    /** 與 wordpuzzle 相同的常用語詞表 */
+    const VOCAB_SHEET_ID = "17bjNhzlQH43hE3k27ZzRVLZYX3Vt1vEqQXSncy2ADI4";
+    const VOCAB_GID = "1950889734";
+    const VOCAB_RANGE = "A2:CZ2882";
+    /** 美洲一～五冊 gid → 語詞前綴數字 */
+    const AMERICA_GID_TO_BOOK = {
+      "1085808977": 1,
+      "1601198504": 2,
+      "1424562399": 3,
+      "1127835491": 4,
+      "1033469457": 5,
+    };
+
+    /** @type {{ book: number|null, term: string, plain: string, display: string }[] | null} */
+    let vocabEntries = null;
+    let vocabLoading = null;
+
+    function currentBookNum() {
+      const n = AMERICA_GID_TO_BOOK[normalizeGid(gid)];
+      return n != null ? n : null;
+    }
+
+    function plainTermKey(term) {
+      return String(term || "")
+        .replace(/[\uFE00-\uFE0F]/g, "")
+        .replace(/[\u{E0100}-\u{E01EF}]/gu, "")
+        .replace(/[\u200B-\u200D\uFEFF]/g, "")
+        .trim();
+    }
+
+    function stripArabicDigits(s) {
+      return String(s || "").replace(/[0-9０-９]+/g, "");
+    }
+
+    function fullwidthDigitToAscii(ch) {
+      const code = ch.codePointAt(0);
+      if (code >= 0xff10 && code <= 0xff19) return String(code - 0xff10);
+      return ch;
+    }
+
+    /** 一格＝一語詞；前綴數字＝美洲冊別（1＝一冊） */
+    function parseVocabCell(raw) {
+      let t = String(raw || "")
+        .replace(/\r/g, "")
+        .replace(/\([^)]*\)/g, "")
+        .replace(/（[^）]*）/g, "")
+        .replace(/[\u200B-\u200D\uFEFF]/g, "")
+        .trim();
+      if (!t) return null;
+      let book = null;
+      const m = t.match(/^([0-9０-９]+)(.*)$/);
+      if (m) {
+        const numStr = [...m[1]].map(fullwidthDigitToAscii).join("");
+        const n = parseInt(numStr, 10);
+        if (Number.isFinite(n) && n >= 1 && n <= 9) {
+          book = n;
+          t = String(m[2] || "").trim();
+        }
+      }
+      const display = stripArabicDigits(t).trim();
+      const plain = plainTermKey(display);
+      if (!plain || plain.length < 2) return null;
+      // term 保留 IVS 供注音字型選音；顯示字串已去掉冊別數字
+      return { book, term: t, plain, display };
+    }
+
+    function parseGvizJson(text) {
+      const start = text.indexOf("{");
+      const end = text.lastIndexOf("}");
+      if (start === -1 || end === -1) throw new Error("語詞表 GViz 格式不正確");
+      const obj = JSON.parse(text.slice(start, end + 1));
+      const rows = (obj && obj.table && obj.table.rows) || [];
+      return rows.map((row) =>
+        (row.c || []).map((c) =>
+          c && (c.v ?? c.f) != null ? String(c.v ?? c.f) : ""
+        )
+      );
+    }
+
+    async function loadVocabEntries() {
+      if (vocabEntries) return vocabEntries;
+      if (vocabLoading) return vocabLoading;
+      vocabLoading = (async () => {
+        const url =
+          "https://docs.google.com/spreadsheets/d/" +
+          encodeURIComponent(VOCAB_SHEET_ID) +
+          "/gviz/tq?gid=" +
+          encodeURIComponent(VOCAB_GID) +
+          "&range=" +
+          encodeURIComponent(VOCAB_RANGE) +
+          "&tqx=out:json";
+        const res = await fetch(url, { cache: "no-store" });
+        if (!res.ok) throw new Error("語詞表 HTTP " + res.status);
+        const rows = parseGvizJson(await res.text());
+        const out = [];
+        const seen = new Set();
+        for (const row of rows) {
+          // 與 wordpuzzle 相同：從 G 欄（index 6）起每一格一個語詞
+          for (let j = 6; j < row.length; j++) {
+            if (!row[j]) continue;
+            const entry = parseVocabCell(row[j]);
+            if (!entry) continue;
+            const dedupe = (entry.book != null ? entry.book + ":" : ":") + entry.plain;
+            if (seen.has(dedupe)) continue;
+            seen.add(dedupe);
+            out.push(entry);
+          }
+        }
+        vocabEntries = out;
+        return vocabEntries;
+      })();
+      try {
+        return await vocabLoading;
+      } finally {
+        vocabLoading = null;
+      }
+    }
+
+    /**
+     * 為每個生字挑最多 2 個語詞：優先本冊前綴、未使用過；不夠再放寬。
+     * usedPlains 會被就地更新（同一冊列印內盡量不重複）。
+     */
+    function pickVocabForChar(ch, bookNum, usedPlains, maxN) {
+      const plainCh = plainTermKey(ch);
+      if (!plainCh || !vocabEntries) return [];
+      const all = vocabEntries.filter(
+        (e) => e.plain.length >= 2 && e.plain.includes(plainCh)
+      );
+      const pools = [];
+      if (bookNum != null) {
+        pools.push(all.filter((e) => e.book === bookNum && !usedPlains.has(e.plain)));
+        pools.push(all.filter((e) => e.book == null && !usedPlains.has(e.plain)));
+        pools.push(all.filter((e) => e.book === bookNum));
+      }
+      pools.push(all.filter((e) => !usedPlains.has(e.plain)));
+      pools.push(all);
+
+      const picked = [];
+      const pickedPlain = new Set();
+      for (const pool of pools) {
+        for (const e of pool) {
+          if (picked.length >= maxN) break;
+          if (pickedPlain.has(e.plain)) continue;
+          picked.push(e);
+          pickedPlain.add(e.plain);
+          usedPlains.add(e.plain);
+        }
+        if (picked.length >= maxN) break;
+      }
+      return picked;
+    }
+
+    function assignVocabToCards(cards) {
+      const bookNum = currentBookNum();
+      const used = new Set();
+      for (const card of cards) {
+        card.vocabTerms = pickVocabForChar(card.char, bookNum, used, 2);
+      }
+      return cards;
     }
 
     function getBaseChar(ch) {
@@ -795,6 +996,78 @@
       return el;
     }
 
+    function makeVocabCardEl(card, xMm, yMm) {
+      const el = document.createElement("div");
+      el.className = "card";
+      el.style.left = xMm + "mm";
+      el.style.top = yMm + "mm";
+      const inner = document.createElement("div");
+      const terms = Array.isArray(card.vocabTerms) ? card.vocabTerms : [];
+      inner.className =
+        "card-vocab-inner vocab-count-" + Math.min(2, Math.max(0, terms.length));
+      if (!terms.length) {
+        const empty = document.createElement("span");
+        empty.className = "card-vocab-empty";
+        empty.textContent = "（無語詞）";
+        inner.appendChild(empty);
+      } else {
+        terms.forEach((t) => {
+          const span = document.createElement("span");
+          span.className = "card-vocab-term";
+          span.textContent = t.display || stripArabicDigits(t.term);
+          inner.appendChild(span);
+        });
+      }
+      el.appendChild(inner);
+      return el;
+    }
+
+    /** 背面語詞擷取（已旋轉 180°）供 PDF 嵌入 */
+    async function captureVocabBackImage(terms) {
+      const holder = document.createElement("div");
+      holder.style.cssText =
+        "position:fixed;left:-10000px;top:0;background:#fff;pointer-events:none;";
+      const box = document.createElement("div");
+      box.style.cssText =
+        "display:flex;flex-direction:column;align-items:center;justify-content:center;width:85mm;height:50mm;background:#fff;gap:2mm;padding:2mm 3mm;box-sizing:border-box;";
+      const list = Array.isArray(terms) ? terms : [];
+      if (!list.length) {
+        const empty = document.createElement("span");
+        empty.className = "card-vocab-empty";
+        empty.textContent = "（無語詞）";
+        box.appendChild(empty);
+      } else {
+        list.forEach((t) => {
+          const span = document.createElement("span");
+          span.className = "card-vocab-term";
+          if (list.length === 1) span.style.fontSize = "34pt";
+          span.textContent = t.display || stripArabicDigits(t.term);
+          box.appendChild(span);
+        });
+      }
+      // 與預覽相同：整塊旋轉 180°
+      box.style.transform = "rotate(180deg)";
+      holder.appendChild(box);
+      document.body.appendChild(holder);
+      try {
+        if (document.fonts && document.fonts.ready) await document.fonts.ready;
+        await document.fonts.load("34pt BpmfZihiKaiStd");
+        await document.fonts.load("26pt BpmfZihiKaiStd");
+        const canvas = await html2canvas(box, {
+          backgroundColor: "#ffffff",
+          scale: 2,
+          logging: false,
+        });
+        return {
+          dataUrl: canvas.toDataURL("image/jpeg", 0.9),
+          widthPx: canvas.width,
+          heightPx: canvas.height,
+        };
+      } finally {
+        holder.remove();
+      }
+    }
+
     /** 無圖時擷取注音字型（已旋轉 180°）供 PDF 嵌入 */
     async function captureZhuyinBackImage(ch) {
       const holder = document.createElement("div");
@@ -830,7 +1103,9 @@
     function updatePreviewLabel(opts) {
       const el = document.getElementById("previewLabel");
       if (!el) return;
-      if (opts.layout === "foldZhuyin") {
+      if (opts.layout === "foldVocab") {
+        el.textContent = "預覽（對折：第 1／3 排字，第 2／4 排顛倒語詞；每頁 6 字，背面最多 2 語詞）";
+      } else if (opts.layout === "foldZhuyin") {
         el.textContent = "預覽（對折：第 1／3 排字，第 2／4 排顛倒注音；每頁 6 字 6 注音）";
       } else if (opts.layout === "fold") {
         el.textContent = "預覽（對折：第 1／3 排字，第 2／4 排顛倒圖；每頁 6 字 6 圖）";
@@ -863,12 +1138,28 @@
 
       const fold = isFoldLayout(opts.layout);
       const foldZhuyin = isFoldZhuyinLayout(opts.layout);
+      const foldVocab = isFoldVocabLayout(opts.layout);
       const perPage = fold ? FOLD_CHAR_POS.length : CARD_POS.length;
+
+      if (foldVocab) {
+        status.textContent = "載入常用語詞表…";
+        try {
+          await loadVocabEntries();
+          assignVocabToCards(cards);
+        } catch (err) {
+          console.error(err);
+          status.textContent = "語詞表載入失敗：" + (err.message || String(err));
+          status.classList.add("error");
+          btnPrint.disabled = true;
+          return;
+        }
+      }
+
       const pageCount = Math.ceil(cards.length / perPage);
 
-      // 字＋背面圖對折：預先解析圖片；注音對折不載圖
+      // 字＋背面圖對折：預先解析圖片；注音／語詞對折不載圖
       const imgMap = new Map();
-      if (fold && !foldZhuyin) {
+      if (fold && !foldZhuyin && !foldVocab) {
         const uniq = [...new Set(cards.map((c) => c.char))];
         for (let i = 0; i < uniq.length; i++) {
           status.textContent = `載入背面圖… ${i + 1}/${uniq.length}`;
@@ -886,8 +1177,12 @@
             const [cx, cy] = FOLD_CHAR_POS[i];
             page.appendChild(makeCardEl(card, cx, cy, opts));
             const [ix, iy] = FOLD_IMG_POS[i];
-            const resolved = foldZhuyin ? null : imgMap.get(card.char);
-            page.appendChild(makeImageCardEl(card, ix, iy, resolved));
+            if (foldVocab) {
+              page.appendChild(makeVocabCardEl(card, ix, iy));
+            } else {
+              const resolved = foldZhuyin ? null : imgMap.get(card.char);
+              page.appendChild(makeImageCardEl(card, ix, iy, resolved));
+            }
           });
         } else {
           slice.forEach((card, i) => {
@@ -899,12 +1194,20 @@
       }
 
       status.classList.remove("error");
-      const layoutNote = foldZhuyin
-        ? "注音對折"
-        : fold
-          ? "圖對折"
-          : "僅文字";
-      status.textContent = `共 ${cards.length} 字、${pageCount} 頁（${opts.script === "simp" ? "簡體" : "繁體"}・${layoutNote}）`;
+      const layoutNote = foldVocab
+        ? "語詞對折"
+        : foldZhuyin
+          ? "注音對折"
+          : fold
+            ? "圖對折"
+            : "僅文字";
+      const bookN = currentBookNum();
+      const bookNote = foldVocab
+        ? bookN
+          ? `・美洲${["", "一", "二", "三", "四", "五"][bookN] || bookN}冊語詞`
+          : "・語詞（未對應美洲冊，採通用挑選）"
+        : "";
+      status.textContent = `共 ${cards.length} 字、${pageCount} 頁（${opts.script === "simp" ? "簡體" : "繁體"}・${layoutNote}${bookNote}）`;
       btnPrint.disabled = false;
     }
 
@@ -1089,6 +1392,12 @@
 
         const fold = isFoldLayout(opts.layout);
         const foldZhuyin = isFoldZhuyinLayout(opts.layout);
+        const foldVocab = isFoldVocabLayout(opts.layout);
+        if (foldVocab) {
+          status.textContent = "載入常用語詞表…";
+          await loadVocabEntries();
+          assignVocabToCards(cards);
+        }
         const uniqueChars = [...new Set(cards.map((c) => c.char))];
 
         // 相同字只擷取一次
@@ -1099,50 +1408,64 @@
           charCache.set(ch, await captureCharImage(ch, opts.showRadical, opts.radicalColor));
         }
 
-        // 對折版：背面（圖或注音）先轉 180° 再嵌入
+        // 對折版：背面（圖／注音／語詞）先轉 180° 再嵌入
+        // 語詞對折：以卡片索引為 key（同字可能配不同語詞）
         const backImgCache = new Map();
         if (fold) {
-          for (let i = 0; i < uniqueChars.length; i++) {
-            status.textContent = foldZhuyin
-              ? `處理背面注音… ${i + 1}/${uniqueChars.length}`
-              : `處理背面圖… ${i + 1}/${uniqueChars.length}`;
-            const ch = uniqueChars[i];
-            if (foldZhuyin) {
-              const cap = await captureZhuyinBackImage(ch);
-              backImgCache.set(ch, {
+          if (foldVocab) {
+            for (let i = 0; i < cards.length; i++) {
+              status.textContent = `處理背面語詞… ${i + 1}/${cards.length}`;
+              const card = cards[i];
+              const cap = await captureVocabBackImage(card.vocabTerms || []);
+              backImgCache.set("v:" + i, {
                 bytes: dataUrlToUint8(cap.dataUrl),
                 w: cap.widthPx,
                 h: cap.heightPx,
                 kind: "jpg",
               });
-              continue;
             }
-            const resolved = await resolveCharImage(ch);
-            if (resolved) {
-              const src = resolved.img;
-              const c = document.createElement("canvas");
-              c.width = src.naturalWidth;
-              c.height = src.naturalHeight;
-              const ctx = c.getContext("2d");
-              ctx.translate(c.width / 2, c.height / 2);
-              ctx.rotate(Math.PI);
-              ctx.drawImage(src, -c.width / 2, -c.height / 2);
-              const dataUrl = c.toDataURL("image/jpeg", 0.88);
-              backImgCache.set(ch, {
-                bytes: dataUrlToUint8(dataUrl),
-                w: c.width,
-                h: c.height,
-                kind: "jpg",
-              });
-            } else {
-              // 無 JPEG：注音字型（擷取時已旋轉）
-              const cap = await captureZhuyinBackImage(ch);
-              backImgCache.set(ch, {
-                bytes: dataUrlToUint8(cap.dataUrl),
-                w: cap.widthPx,
-                h: cap.heightPx,
-                kind: "jpg",
-              });
+          } else {
+            for (let i = 0; i < uniqueChars.length; i++) {
+              status.textContent = foldZhuyin
+                ? `處理背面注音… ${i + 1}/${uniqueChars.length}`
+                : `處理背面圖… ${i + 1}/${uniqueChars.length}`;
+              const ch = uniqueChars[i];
+              if (foldZhuyin) {
+                const cap = await captureZhuyinBackImage(ch);
+                backImgCache.set(ch, {
+                  bytes: dataUrlToUint8(cap.dataUrl),
+                  w: cap.widthPx,
+                  h: cap.heightPx,
+                  kind: "jpg",
+                });
+                continue;
+              }
+              const resolved = await resolveCharImage(ch);
+              if (resolved) {
+                const src = resolved.img;
+                const c = document.createElement("canvas");
+                c.width = src.naturalWidth;
+                c.height = src.naturalHeight;
+                const ctx = c.getContext("2d");
+                ctx.translate(c.width / 2, c.height / 2);
+                ctx.rotate(Math.PI);
+                ctx.drawImage(src, -c.width / 2, -c.height / 2);
+                const dataUrl = c.toDataURL("image/jpeg", 0.88);
+                backImgCache.set(ch, {
+                  bytes: dataUrlToUint8(dataUrl),
+                  w: c.width,
+                  h: c.height,
+                  kind: "jpg",
+                });
+              } else {
+                const cap = await captureZhuyinBackImage(ch);
+                backImgCache.set(ch, {
+                  bytes: dataUrlToUint8(cap.dataUrl),
+                  w: cap.widthPx,
+                  h: cap.heightPx,
+                  kind: "jpg",
+                });
+              }
             }
           }
         }
@@ -1184,15 +1507,18 @@
           });
         }
 
-        async function drawBackImageOnPdfPage(page, card, cx, cy) {
+        async function drawBackImageOnPdfPage(page, cacheKey, cx, cy, fullCard) {
           const midX = cx + 85 / 2;
           const midY = cy + 50 / 2;
-          const cached = backImgCache.get(card.char);
+          const cached = backImgCache.get(cacheKey);
           if (!cached) return;
           const embedded = cached.kind === "jpg"
             ? await pdfDoc.embedJpg(cached.bytes)
             : await pdfDoc.embedPng(cached.bytes);
-          const fit = fitImageMm(cached.w, cached.h, IMG_MAX_W_MM, IMG_MAX_H_MM);
+          // 語詞背面用接近整卡尺寸；圖／注音維持原上限
+          const maxW = fullCard ? 82 : IMG_MAX_W_MM;
+          const maxH = fullCard ? 46 : IMG_MAX_H_MM;
+          const fit = fitImageMm(cached.w, cached.h, maxW, maxH);
           page.drawImage(embedded, {
             x: mmX(midX - fit.w / 2),
             y: mmYFromTop(midY + fit.h / 2),
@@ -1213,7 +1539,9 @@
               const [cx, cy] = FOLD_CHAR_POS[i];
               await drawCharOnPdfPage(page, card, cx, cy);
               const [ix, iy] = FOLD_IMG_POS[i];
-              await drawBackImageOnPdfPage(page, card, ix, iy);
+              const globalIdx = p * perPage + i;
+              const backKey = foldVocab ? "v:" + globalIdx : card.char;
+              await drawBackImageOnPdfPage(page, backKey, ix, iy, foldVocab);
             } else {
               const [cx, cy] = CARD_POS[i];
               await drawCharOnPdfPage(page, card, cx, cy);
@@ -1229,7 +1557,7 @@
         a.download =
           "字卡_" +
           (opts.script === "simp" ? "簡體" : "繁體") +
-          (foldZhuyin ? "_注音對折" : fold ? "_圖對折" : "") +
+          (foldVocab ? "_語詞對折" : foldZhuyin ? "_注音對折" : fold ? "_圖對折" : "") +
           "_" +
           new Date().toISOString().slice(0, 10) +
           ".pdf";
