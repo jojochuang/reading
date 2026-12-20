@@ -256,7 +256,7 @@
 <body>
   <div class="wrap">
     <header>
-      <h1>圖畫順序遊戲｜一冊課本故事</h1>
+      <h1 id="pageTitle">圖畫順序遊戲｜一冊課本故事</h1>
       <div class="nav-links">
         <a href="./index.html" target="_blank" rel="noopener noreferrer">閱讀主頁</a>
       </div>
@@ -278,16 +278,44 @@
       <div class="slots" id="slots" hidden></div>
       <div class="overlay" id="overlay">換位中…</div>
     </div>
-    <p class="foot">僅供一冊使用。資料來源：試算表第 1 列＝故事名，第 2～9 列＝圖片網址（每一欄一個故事）。</p>
+    <p class="foot" id="footNote">僅供一冊使用。資料來源：試算表第 1 列＝故事名，第 2～9 列＝圖片網址（每一欄一個故事）。</p>
   </div>
 
   <script>
     (function () {
       const SHEET_ID = "1WJHmIZfRASJMzltTOHJUWtx_RgLcLvh6xlz2K0XFEaI";
       const SHEET_GID = "0";
-      const SLOT_COUNT = 8;
+      const BOOK_CONFIGS = {
+        1: {
+          label: "一冊",
+          headerRow: 0, // 第 1 列
+          imgStartRow: 1, // 第 2 列
+          imgEndRow: 8, // 第 9 列
+          maxCols: Infinity,
+          maxSlots: 8,
+          foot: "僅供一冊使用。資料來源：試算表第 1 列＝故事名，第 2～9 列＝圖片網址（每一欄一個故事）。",
+        },
+        2: {
+          label: "二冊",
+          headerRow: 15, // 第 16 列
+          imgStartRow: 16, // 第 17 列
+          imgEndRow: 26, // 第 27 列
+          maxCols: 10, // A～J 欄
+          maxSlots: 11,
+          foot: "僅供二冊使用。資料來源：試算表 A～J 欄，第 16 列＝故事名，第 17～27 列＝圖片網址（每一欄一個故事）。",
+        },
+      };
+      const urlBook = Number(new URLSearchParams(window.location.search || "").get("book"));
+      const bookCfg = BOOK_CONFIGS[urlBook] || BOOK_CONFIGS[1];
+      const SLOT_COUNT = bookCfg.maxSlots;
       /** 寬高比達此值（約橫幅圖）→ 佔兩格寬 */
       const WIDE_RATIO = 1.75;
+
+      const pageTitleEl = document.getElementById("pageTitle");
+      const footNoteEl = document.getElementById("footNote");
+      if (pageTitleEl) pageTitleEl.textContent = `圖畫順序遊戲｜${bookCfg.label}課本故事`;
+      if (footNoteEl) footNoteEl.textContent = bookCfg.foot;
+      document.title = `圖畫順序遊戲｜${bookCfg.label}課本故事`;
 
       const storySelect = document.getElementById("storySelect");
       const btnShuffle = document.getElementById("btnShuffle");
@@ -359,14 +387,14 @@
       }
 
       function rowsToStories(rows) {
-        if (!rows.length) return [];
-        const header = rows[0] || [];
-        const colCount = header.length;
+        if (!rows.length || rows.length <= bookCfg.headerRow) return [];
+        const header = rows[bookCfg.headerRow] || [];
+        const colCount = Math.min(header.length, bookCfg.maxCols);
         const out = [];
         for (let c = 0; c < colCount; c++) {
           const title = String(header[c] || "").trim() || ("故事" + (c + 1));
           const images = [];
-          for (let r = 1; r <= SLOT_COUNT; r++) {
+          for (let r = bookCfg.imgStartRow; r <= bookCfg.imgEndRow; r++) {
             const raw = rows[r] ? String(rows[r][c] || "").trim() : "";
             if (isHttp(raw)) images.push(encodeUrlForImg(raw));
           }
