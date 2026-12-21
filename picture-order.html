@@ -270,7 +270,6 @@
       <button type="button" id="btnPeek" disabled>偷看正確順序</button>
     </div>
 
-    <p class="hint">先看牌被「疊杯式」反覆換位，再用手指把圖拖到正確順序（編號由小到大）。圖左上角原本的答案數字會被遮住；紅色大數字是目前格位編號。較寬的圖會自動用兩格寬度顯示。</p>
     <p class="status info" id="status">載入故事中…</p>
 
     <div class="board" id="board">
@@ -278,7 +277,6 @@
       <div class="slots" id="slots" hidden></div>
       <div class="overlay" id="overlay">換位中…</div>
     </div>
-    <p class="foot" id="footNote">僅供一冊使用。資料來源：試算表第 1 列＝故事名，第 2～9 列＝圖片網址（每一欄一個故事）。</p>
   </div>
 
   <script>
@@ -293,7 +291,6 @@
           imgEndRow: 8, // 第 9 列
           maxCols: Infinity,
           maxSlots: 8,
-          foot: "僅供一冊使用。資料來源：試算表第 1 列＝故事名，第 2～9 列＝圖片網址（每一欄一個故事）。",
         },
         2: {
           label: "二冊",
@@ -302,7 +299,6 @@
           imgEndRow: 26, // 第 27 列
           maxCols: 10, // A～J 欄
           maxSlots: 11,
-          foot: "僅供二冊使用。資料來源：試算表 A～J 欄，第 16 列＝故事名，第 17～27 列＝圖片網址（每一欄一個故事）。",
         },
         3: {
           label: "三冊",
@@ -311,7 +307,6 @@
           imgEndRow: 46, // 第 47 列
           maxCols: 10, // A～J 欄
           maxSlots: 11,
-          foot: "僅供三冊使用。資料來源：試算表 A～J 欄，第 36 列＝故事名，第 37～47 列＝圖片網址（每一欄一個故事）。",
         },
       };
       const urlBook = Number(new URLSearchParams(window.location.search || "").get("book"));
@@ -321,9 +316,7 @@
       const WIDE_RATIO = 1.75;
 
       const pageTitleEl = document.getElementById("pageTitle");
-      const footNoteEl = document.getElementById("footNote");
       if (pageTitleEl) pageTitleEl.textContent = `圖畫順序遊戲｜${bookCfg.label}課本故事`;
-      if (footNoteEl) footNoteEl.textContent = bookCfg.foot;
       document.title = `圖畫順序遊戲｜${bookCfg.label}課本故事`;
 
       const storySelect = document.getElementById("storySelect");
