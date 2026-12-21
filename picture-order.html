@@ -170,8 +170,8 @@
       top: 0;
       width: 14%;
       min-width: 1.2rem;
-      height: 22%;
-      min-height: 2.1rem;
+      height: 16.5%;
+      min-height: 1.575rem;
       background: #fff;
       border-bottom-right-radius: 10px;
       z-index: 2;
@@ -218,8 +218,8 @@
     .tile.tile--wide .tile-mask {
       width: 7%;
       min-width: 1.25rem;
-      height: 34%;
-      min-height: 2rem;
+      height: 25.5%;
+      min-height: 1.5rem;
     }
     .tile.correct {
       border-color: var(--accent-2);
@@ -303,6 +303,15 @@
           maxCols: 10, // A～J 欄
           maxSlots: 11,
           foot: "僅供二冊使用。資料來源：試算表 A～J 欄，第 16 列＝故事名，第 17～27 列＝圖片網址（每一欄一個故事）。",
+        },
+        3: {
+          label: "三冊",
+          headerRow: 35, // 第 36 列
+          imgStartRow: 36, // 第 37 列
+          imgEndRow: 46, // 第 47 列
+          maxCols: 10, // A～J 欄
+          maxSlots: 11,
+          foot: "僅供三冊使用。資料來源：試算表 A～J 欄，第 36 列＝故事名，第 37～47 列＝圖片網址（每一欄一個故事）。",
         },
       };
       const urlBook = Number(new URLSearchParams(window.location.search || "").get("book"));

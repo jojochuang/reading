@@ -735,13 +735,15 @@
     function isRowBcdSheet(sheetId, gid) {
       return !isColumnFormatSheet(sheetId, gid);
     }
-    /** 課本故事按鈕：美洲一冊／二冊（固定 id+gid） */
+    /** 課本故事按鈕：美洲一冊／二冊／三冊（固定 id+gid） */
     const BOOK1_STORY_SHEET_KEY = "1MxROi0vIZ2Dk1doq3jJWlP28_t2R7j7q8N4h1YCs8Qc::1085808977";
     const BOOK2_STORY_SHEET_KEY = "1MxROi0vIZ2Dk1doq3jJWlP28_t2R7j7q8N4h1YCs8Qc::1601198504";
+    const BOOK3_STORY_SHEET_KEY = "1MxROi0vIZ2Dk1doq3jJWlP28_t2R7j7q8N4h1YCs8Qc::1424562399";
     function getStoryBookNum(sheetId, gid) {
       const k = sheetKey(sheetId, gid);
       if (k === BOOK1_STORY_SHEET_KEY) return 1;
       if (k === BOOK2_STORY_SHEET_KEY) return 2;
+      if (k === BOOK3_STORY_SHEET_KEY) return 3;
       return 0;
     }
     /** FB 試算表專用字圖：fb/字fb.jpeg（其他表仍用 字1.JPEG） */
@@ -768,8 +770,9 @@
         btn.hidden = true;
         return;
       }
+      const bookLabel = ["", "一", "二", "三"][bookNum] || String(bookNum);
       btn.href = `./picture-order.html?book=${bookNum}`;
-      btn.title = `另開分頁：${bookNum === 2 ? "二" : "一"}冊課本故事圖畫順序遊戲`;
+      btn.title = `另開分頁：${bookLabel}冊課本故事圖畫順序遊戲`;
       btn.hidden = false;
     }
     const ADDED_SHEETS_KEY = "reading_added_sheets_v1";
