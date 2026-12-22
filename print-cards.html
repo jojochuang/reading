@@ -775,6 +775,12 @@
     const VOCAB_SHEET_ID = "17bjNhzlQH43hE3k27ZzRVLZYX3Vt1vEqQXSncy2ADI4";
     const VOCAB_GID = "1950889734";
     const VOCAB_RANGE = "A2:CZ2882";
+    /** 手動選定語詞表（A 欄字、B 欄語詞 1、C 欄語詞 2），目前僅美洲一冊 */
+    const MANUAL_VOCAB_SHEET_ID = "1MxROi0vIZ2Dk1doq3jJWlP28_t2R7j7q8N4h1YCs8Qc";
+    const MANUAL_VOCAB_GID = "594468564";
+    const MANUAL_VOCAB_BOOK_RANGES = {
+      1: "A2:C229",
+    };
     /** 美洲一～五冊 gid → 語詞前綴數字 */
     const AMERICA_GID_TO_BOOK = {
       "1085808977": 1,
@@ -787,6 +793,9 @@
     /** @type {{ book: number|null, term: string, plain: string, display: string }[] | null} */
     let vocabEntries = null;
     let vocabLoading = null;
+    /** @type {Map<number, Map<string, { term: string, plain: string, display: string }[]>>} */
+    const manualVocabCache = new Map();
+    const manualVocabLoading = new Map();
 
     function currentBookNum() {
       const n = AMERICA_GID_TO_BOOK[normalizeGid(gid)];
@@ -923,8 +932,82 @@
       return picked;
     }
 
+    function parseManualVocabCell(raw) {
+      const t = String(raw || "")
+        .replace(/\r/g, "")
+        .replace(/[\u200B-\u200D\uFEFF]/g, "")
+        .trim();
+      if (!t) return null;
+      const display = stripArabicDigits(t).trim();
+      const plain = plainTermKey(display);
+      if (!plain) return null;
+      return { term: t, plain, display };
+    }
+
+    async function loadManualVocabForBook(bookNum) {
+      const range = MANUAL_VOCAB_BOOK_RANGES[bookNum];
+      if (!range) return null;
+      if (manualVocabCache.has(bookNum)) return manualVocabCache.get(bookNum);
+      if (manualVocabLoading.has(bookNum)) return manualVocabLoading.get(bookNum);
+      const p = (async () => {
+        const url =
+          "https://docs.google.com/spreadsheets/d/" +
+          encodeURIComponent(MANUAL_VOCAB_SHEET_ID) +
+          "/gviz/tq?gid=" +
+          encodeURIComponent(MANUAL_VOCAB_GID) +
+          "&range=" +
+          encodeURIComponent(range) +
+          "&tqx=out:json";
+        const res = await fetch(url, { cache: "no-store" });
+        if (!res.ok) throw new Error("手動語詞表 HTTP " + res.status);
+        const rows = parseGvizJson(await res.text());
+        const map = new Map();
+        for (const row of rows) {
+          const chKey = plainTermKey(row[0]);
+          if (!chKey) continue;
+          const terms = [];
+          for (let j = 1; j <= 2; j++) {
+            const entry = parseManualVocabCell(row[j]);
+            if (entry) terms.push(entry);
+          }
+          if (terms.length) {
+            map.set(chKey, terms);
+            const base = getBaseChar(chKey);
+            if (base && !map.has(base)) map.set(base, terms);
+          }
+        }
+        manualVocabCache.set(bookNum, map);
+        return map;
+      })();
+      manualVocabLoading.set(bookNum, p);
+      try {
+        return await p;
+      } finally {
+        manualVocabLoading.delete(bookNum);
+      }
+    }
+
+    async function loadVocabForCurrentBook() {
+      const bookNum = currentBookNum();
+      if (bookNum != null && MANUAL_VOCAB_BOOK_RANGES[bookNum]) {
+        await loadManualVocabForBook(bookNum);
+      } else {
+        await loadVocabEntries();
+      }
+    }
+
     function assignVocabToCards(cards) {
       const bookNum = currentBookNum();
+      if (bookNum != null && MANUAL_VOCAB_BOOK_RANGES[bookNum]) {
+        const map = manualVocabCache.get(bookNum);
+        for (const card of cards) {
+          const key = plainTermKey(card.char);
+          const list =
+            (map && (map.get(key) || map.get(getBaseChar(key)))) || [];
+          card.vocabTerms = list.slice(0, 2);
+        }
+        return cards;
+      }
       const used = new Set();
       for (const card of cards) {
         card.vocabTerms = pickVocabForChar(card.char, bookNum, used, 2);
@@ -1226,7 +1309,7 @@
       if (foldVocab) {
         status.textContent = "載入常用語詞表…";
         try {
-          await loadVocabEntries();
+          await loadVocabForCurrentBook();
           assignVocabToCards(cards);
         } catch (err) {
           console.error(err);
@@ -1460,7 +1543,7 @@
         const foldVocab = isFoldVocabLayout(opts.layout);
         if (foldVocab) {
           status.textContent = "載入常用語詞表…";
-          await loadVocabEntries();
+          await loadVocabForCurrentBook();
           assignVocabToCards(cards);
         }
         const uniqueChars = [...new Set(cards.map((c) => c.char))];
