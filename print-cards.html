@@ -200,9 +200,6 @@
       max-width: calc(78mm * var(--s, 1));
       word-break: keep-all;
     }
-    .card-vocab-inner.vocab-count-1 .card-vocab-term {
-      font-size: calc(34pt * var(--s, 1));
-    }
     .card-vocab-empty {
       font-size: 11pt;
       color: #999;
@@ -1178,7 +1175,6 @@
         list.forEach((t) => {
           const span = document.createElement("span");
           span.className = "card-vocab-term";
-          if (list.length === 1) span.style.fontSize = "34pt";
           span.textContent = t.display || stripArabicDigits(t.term);
           box.appendChild(span);
         });
@@ -1189,7 +1185,6 @@
       document.body.appendChild(holder);
       try {
         if (document.fonts && document.fonts.ready) await document.fonts.ready;
-        await document.fonts.load("34pt BpmfZihiKaiStd");
         await document.fonts.load("26pt BpmfZihiKaiStd");
         const canvas = await html2canvas(box, {
           backgroundColor: "#ffffff",
