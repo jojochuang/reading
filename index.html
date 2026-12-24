@@ -680,6 +680,11 @@
         hidden: true,
       },
       {
+        id: "18VNo2yeCM9x_IVds85WkIV2ueyKc-IAj60UNvOglGxM",
+        gid: "0",
+        title: "字圖清單｜全部",
+      },
+      {
         id: "1MxROi0vIZ2Dk1doq3jJWlP28_t2R7j7q8N4h1YCs8Qc",
         gid: "1085808977",
         title: "字圖清單｜美洲一冊",
@@ -732,8 +737,13 @@
     function isColumnFormatSheet(sheetId, gid) {
       return COLUMN_FORMAT_SHEET_KEYS.has(sheetId + "::" + normalizeGid(gid));
     }
+    /** 字圖清單｜全部（總表）：A-P 欄、1-45 列，第 1 列為選單、第 2-45 列為生字 */
+    const MASTER_LIST_SHEET_KEY = "18VNo2yeCM9x_IVds85WkIV2ueyKc-IAj60UNvOglGxM::0";
+    function isMasterListSheet(sheetId, gid) {
+      return sheetKey(sheetId, gid) === MASTER_LIST_SHEET_KEY;
+    }
     function isRowBcdSheet(sheetId, gid) {
-      return !isColumnFormatSheet(sheetId, gid);
+      return !isColumnFormatSheet(sheetId, gid) && !isMasterListSheet(sheetId, gid);
     }
     /** 課本故事按鈕：美洲一冊／二冊／三冊（固定 id+gid） */
     const BOOK1_STORY_SHEET_KEY = "1MxROi0vIZ2Dk1doq3jJWlP28_t2R7j7q8N4h1YCs8Qc::1085808977";
@@ -1113,7 +1123,7 @@
       return hasRealLabels ? [labels].concat(body) : body;
     }
 
-    function fetchLessonSheetViaGvizJsonp(sheetId, gid, tq) {
+    function fetchLessonSheetViaGvizJsonp(sheetId, gid, tq, range, headers) {
       return new Promise((resolve, reject) => {
         const cbName = "__readingSheetCb_" + Date.now() + "_" + Math.floor(Math.random() * 1e6);
         const script = document.createElement("script");
@@ -1145,6 +1155,8 @@
           encodeURIComponent(gid || "0") +
           "&t=" +
           Date.now();
+        if (range) src += "&range=" + encodeURIComponent(range);
+        if (headers != null) src += "&headers=" + encodeURIComponent(String(headers));
         if (tq) src += "&tq=" + encodeURIComponent(tq);
         script.src = src;
         document.head.appendChild(script);
@@ -1206,6 +1218,34 @@
         lessonColIndexes.push(i);
         allLessons[name] = content;
       });
+    }
+
+    /** 總表（字圖清單｜全部）：A-P 欄、1-45 列，第 1 列是選單，第 2-45 列是生字 */
+    function applyMasterListLessons(rows) {
+      lessonTitles = [];
+      lessonColIndexes = [];
+      allLessons = {};
+      if (!rows || !rows.length) return;
+      const headerRow = rows[0] || [];
+      const colCount = Math.min(16, headerRow.length); // A-P 共 16 欄
+      for (let c = 0; c < colCount; c++) {
+        const title = String(headerRow[c] || "").trim();
+        if (!title) continue;
+        const content = [];
+        for (let r = 1; r < rows.length; r++) {
+          const val = String((rows[r] && rows[r][c]) || "").trim();
+          if (val) content.push(val);
+        }
+        let name = title;
+        if (Object.prototype.hasOwnProperty.call(allLessons, name)) {
+          let n = 2;
+          while (Object.prototype.hasOwnProperty.call(allLessons, name + " (" + n + ")")) n++;
+          name = name + " (" + n + ")";
+        }
+        lessonTitles.push(name);
+        lessonColIndexes.push(c);
+        allLessons[name] = content;
+      }
     }
 
     function applyLessonColumn(colIndex, rows, titleHint) {
@@ -1381,6 +1421,26 @@
       sentenceIndexContainer.textContent = "載入試算表中…";
 
       try {
+        // 總表（字圖清單｜全部）：一次抓 A1:P45，第 1 列選單、第 2-45 列生字
+        if (isMasterListSheet(sheetId, gidNorm)) {
+          sentenceIndexContainer.textContent = "載入總表…";
+          const rows = await fetchLessonSheetViaGvizJsonp(sheetId, gidNorm, "", "A1:P45", 0);
+          if (seq !== loadSeq) return;
+          applyMasterListLessons(rows);
+          if (!lessonTitles.length) throw new Error("empty master list sheet");
+          pendingLessonIndex = Math.min(pendingLessonIndex, Math.max(0, lessonTitles.length - 1));
+          populateLessons();
+          updateSourceTag();
+          const knownTitle =
+            titleHint ||
+            (getKnownSheets().find(
+              (s) => s.id === sheetId && normalizeGid(s.gid) === gidNorm
+            ) || {}).title ||
+            "";
+          upsertAddedSheet(sheetId, gidNorm, knownTitle).catch(() => {});
+          return;
+        }
+
         // 預設列制 BCD（美洲、FB、TK、以後新增的表）；僅白名單舊表走欄位制
         if (isRowBcdSheet(sheetId, gidNorm)) {
           sentenceIndexContainer.textContent = "載入課次…";
