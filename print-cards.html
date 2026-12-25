@@ -200,6 +200,28 @@
       max-width: calc(78mm * var(--s, 1));
       word-break: keep-all;
     }
+    /* 同字異音：僅注音欄（字寬右側 1/3）套色 */
+    .vocab-char {
+      position: relative;
+      display: inline-block;
+    }
+    .vocab-zy-clip {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      right: 0;
+      width: 33.5%;
+      overflow: hidden;
+      pointer-events: none;
+    }
+    .vocab-zy-text {
+      position: absolute;
+      top: 0;
+      right: 0;
+      white-space: nowrap;
+    }
+    .vocab-zy-red { color: #d32f2f; }
+    .vocab-zy-green { color: #2e7d32; }
     .card-vocab-empty {
       font-size: 11pt;
       color: #999;
@@ -1131,6 +1153,78 @@
       return el;
     }
 
+    /** 拆出每個字（含緊接的 IVS／異體字選擇器，供比對同字異音） */
+    function splitVocabChars(str) {
+      const out = [];
+      for (const ch of [...String(str || "")]) {
+        const cp = ch.codePointAt(0);
+        const isVs =
+          (cp >= 0xfe00 && cp <= 0xfe0f) ||
+          (cp >= 0xe0100 && cp <= 0xe01ef);
+        if (isVs && out.length) {
+          out[out.length - 1].full += ch;
+        } else {
+          out.push({ base: ch, full: ch });
+        }
+      }
+      return out;
+    }
+
+    /** 找出兩個語詞間「同字異音」的字集合 */
+    function findDiffPronunciationBases(terms) {
+      const diff = new Set();
+      if (!Array.isArray(terms) || terms.length < 2) return diff;
+      const t0 = splitVocabChars(terms[0].display || stripArabicDigits(terms[0].term));
+      const t1 = splitVocabChars(terms[1].display || stripArabicDigits(terms[1].term));
+      const map0 = new Map();
+      const map1 = new Map();
+      for (const item of t0) {
+        if (!map0.has(item.base)) map0.set(item.base, new Set());
+        map0.get(item.base).add(item.full);
+      }
+      for (const item of t1) {
+        if (!map1.has(item.base)) map1.set(item.base, new Set());
+        map1.get(item.base).add(item.full);
+      }
+      for (const [base, s0] of map0.entries()) {
+        const s1 = map1.get(base);
+        if (!s1) continue;
+        const all = new Set([...s0, ...s1]);
+        if (all.size > 1) diff.add(base);
+      }
+      return diff;
+    }
+
+    /** 建立語詞 span；同字異音時，語詞 1 注音套紅、語詞 2 注音套綠 */
+    function buildVocabTermSpan(termText, diffBases, termIndex) {
+      const span = document.createElement("span");
+      span.className = "card-vocab-term";
+      if (!diffBases || !diffBases.size) {
+        span.textContent = termText;
+        return span;
+      }
+      const colorClass = termIndex === 0 ? "vocab-zy-red" : "vocab-zy-green";
+      for (const item of splitVocabChars(termText)) {
+        if (!diffBases.has(item.base)) {
+          span.appendChild(document.createTextNode(item.full));
+          continue;
+        }
+        const wrap = document.createElement("span");
+        wrap.className = "vocab-char";
+        wrap.appendChild(document.createTextNode(item.full));
+        const clip = document.createElement("span");
+        clip.className = "vocab-zy-clip";
+        clip.setAttribute("aria-hidden", "true");
+        const zy = document.createElement("span");
+        zy.className = "vocab-zy-text " + colorClass;
+        zy.textContent = item.full;
+        clip.appendChild(zy);
+        wrap.appendChild(clip);
+        span.appendChild(wrap);
+      }
+      return span;
+    }
+
     function makeVocabCardEl(card, xMm, yMm) {
       const el = document.createElement("div");
       el.className = "card";
@@ -1146,11 +1240,10 @@
         empty.textContent = "（無語詞）";
         inner.appendChild(empty);
       } else {
-        terms.forEach((t) => {
-          const span = document.createElement("span");
-          span.className = "card-vocab-term";
-          span.textContent = t.display || stripArabicDigits(t.term);
-          inner.appendChild(span);
+        const diffBases = findDiffPronunciationBases(terms);
+        terms.forEach((t, idx) => {
+          const text = t.display || stripArabicDigits(t.term);
+          inner.appendChild(buildVocabTermSpan(text, diffBases, idx));
         });
       }
       el.appendChild(inner);
@@ -1172,11 +1265,10 @@
         empty.textContent = "（無語詞）";
         box.appendChild(empty);
       } else {
-        list.forEach((t) => {
-          const span = document.createElement("span");
-          span.className = "card-vocab-term";
-          span.textContent = t.display || stripArabicDigits(t.term);
-          box.appendChild(span);
+        const diffBases = findDiffPronunciationBases(list);
+        list.forEach((t, idx) => {
+          const text = t.display || stripArabicDigits(t.term);
+          box.appendChild(buildVocabTermSpan(text, diffBases, idx));
         });
       }
       // 與預覽相同：整塊旋轉 180°
